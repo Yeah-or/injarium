@@ -166,15 +166,18 @@ export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number): voi
 /** Контур тіла Pip: яйце, ширше донизу. */
 function pipBodyPath(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.beginPath();
+  // Вужча заокруглена верхівка, найширше місце нижче середини, м'яке широке дно.
   ctx.moveTo(0, -h / 2);
-  ctx.bezierCurveTo(w * 0.6, -h / 2, w * 0.58, h / 2, 0, h / 2);
-  ctx.bezierCurveTo(-w * 0.58, h / 2, -w * 0.6, -h / 2, 0, -h / 2);
+  ctx.bezierCurveTo(w * 0.3, -h / 2, w * 0.5, -h * 0.22, w * 0.52, h * 0.16);
+  ctx.bezierCurveTo(w * 0.54, h * 0.44, w * 0.34, h / 2, 0, h / 2);
+  ctx.bezierCurveTo(-w * 0.34, h / 2, -w * 0.54, h * 0.44, -w * 0.52, h * 0.16);
+  ctx.bezierCurveTo(-w * 0.5, -h * 0.22, -w * 0.3, -h / 2, 0, -h / 2);
   ctx.closePath();
 }
 
 /** Малює Pip у локальних координатах: центр тіла в (0,0), висота тіла h. */
 export function drawPip(ctx: CanvasRenderingContext2D, h: number, scale: number, t: number): void {
-  const w = h * 0.95;
+  const w = h * 1.0;
   const lw = Math.max(1.5, CONFIG.outline.width * scale * 1.15);
 
   // Коротке стебло: чорний контур, усередині зелене.
