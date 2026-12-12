@@ -1,2 +1,15 @@
-html, body { margin: 0; height: 100%; overflow: hidden; background: #041a33; }
-#ocean { display: block; width: 100vw; height: 100vh; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #032720; }
+#ocean { display: block; width: 100vw; height: 100vh; touch-action: none; }
+#hud {
+  position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left));
+  display: flex; align-items: center; gap: 8px;
+  font: 600 16px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #EAF7EF;
+  pointer-events: none; user-select: none;
+}
+#hud .title { letter-spacing: 0.02em; text-shadow: 0 1px 0 #111; }
+#hud .badge {
+  font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 999px;
+  background: #FAC775; color: #412402; border: 1.5px solid #111;
+}
+#hud .badge[hidden], #hud .fps[hidden] { display: none; }
+#hud .fps { font-size: 11px; font-weight: 500; opacity: 0.8; }
