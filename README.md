@@ -27,6 +27,6 @@ npm run dev
 | `plankton.png` | планктон |
 | `fry.png` | мальки |
 | `fish-1.png` | рибки |
-| `turtle.png` | черепахи/скати |
+| `ray.png` | скати |
 | `shark.png` | акули |
 | `whale.png` | кити |

@@ -92,10 +92,25 @@ export class Fish {
     const size = this.size(g);
 
     if (this.kind === 'plankton') {
-      ctx.globalAlpha = a * (0.55 + 0.35 * Math.sin(this.age * 3 + this.phase));
-      ctx.fillStyle = this.spec.color;
+      const img = sprite(this.spec.sprite);
+      const pulse = 0.75 + 0.25 * Math.sin(this.age * 3 + this.phase);
+      if (img) {
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.translate(x, y);
+        drawSprite(ctx, img, size);
+        ctx.restore();
+        return;
+      }
+      const colors = CONFIG.PLANKTON_COLORS;
+      ctx.fillStyle = colors[Math.floor((this.phase / (Math.PI * 2)) * colors.length) % colors.length];
+      ctx.globalAlpha = a * 0.22 * pulse;
       ctx.beginPath();
-      ctx.arc(x, y, Math.max(1.2, size / 2), 0, Math.PI * 2);
+      ctx.arc(x, y, size * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = a * (0.6 + 0.4 * pulse);
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(1.3, size * 0.38), 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
       return;
@@ -147,8 +162,8 @@ function drawCreature(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, 
     case 'fry':
     case 'fish':
       return drawFishBody(ctx, spec, L, scale, t);
-    case 'turtle':
-      return drawTurtle(ctx, spec, L, scale, t);
+    case 'ray':
+      return drawRay(ctx, spec, L, scale, t);
     case 'shark':
       return drawShark(ctx, spec, L, scale, t);
     case 'whale':
@@ -200,53 +215,62 @@ function drawFishBody(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, 
   if (spec.kind === 'fish') blush(ctx, L * 0.12, H * 0.16, L * 0.06);
 }
 
-function drawTurtle(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, t: number): void {
-  const flap = Math.sin(t * 2.4) * 0.45;
-  const fin = (x: number, y: number, rot: number, len: number) => {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rot);
+function drawRay(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, t: number): void {
+  // Хвіст-батіг.
+  const wave = Math.sin(t * 3) * L * 0.05;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.16, 0);
+  ctx.quadraticCurveTo(-L * 0.38, wave, -L * 0.62, -wave * 0.6);
+  ctx.strokeStyle = CONFIG.outline.color;
+  ctx.lineWidth = Math.max(3, L * 0.06);
+  ctx.stroke();
+  ctx.strokeStyle = spec.color;
+  ctx.lineWidth = Math.max(1.5, L * 0.03);
+  ctx.stroke();
+
+  // «Крила» змахують: тіло стискається по вертикалі.
+  ctx.save();
+  ctx.scale(1, 0.7 + 0.3 * Math.abs(Math.sin(t * 2.2)));
+  const body = () => {
     ctx.beginPath();
-    ctx.ellipse(len * 0.45, 0, len * 0.5, len * 0.2, 0, 0, Math.PI * 2);
-    ctx.fillStyle = spec.accent;
-    ctx.fill();
-    stroke(ctx, L, scale);
-    ctx.restore();
+    ctx.moveTo(L * 0.32, 0);
+    ctx.bezierCurveTo(L * 0.32, -L * 0.2, L * 0.12, -L * 0.4, -L * 0.06, -L * 0.36);
+    ctx.bezierCurveTo(-L * 0.2, -L * 0.32, -L * 0.24, -L * 0.1, -L * 0.2, 0);
+    ctx.bezierCurveTo(-L * 0.24, L * 0.1, -L * 0.2, L * 0.32, -L * 0.06, L * 0.36);
+    ctx.bezierCurveTo(L * 0.12, L * 0.4, L * 0.32, L * 0.2, L * 0.32, 0);
+    ctx.closePath();
   };
-  fin(-L * 0.25, L * 0.12, 2.2 - flap * 0.5, L * 0.22);
-  fin(L * 0.12, L * 0.14, 1.0 + flap, L * 0.3);
-  // Голова.
-  ctx.beginPath();
-  ctx.ellipse(L * 0.44, -L * 0.02, L * 0.15, L * 0.12, 0, 0, Math.PI * 2);
-  ctx.fillStyle = spec.accent;
-  ctx.fill();
-  stroke(ctx, L, scale);
-  eye(ctx, L * 0.49, -L * 0.05, L * 0.035);
-  blush(ctx, L * 0.45, L * 0.04, L * 0.03);
-  // Панцир.
-  ctx.beginPath();
-  ctx.moveTo(-L * 0.42, L * 0.08);
-  ctx.bezierCurveTo(-L * 0.36, -L * 0.36, L * 0.3, -L * 0.36, L * 0.34, L * 0.08);
-  ctx.closePath();
+  body();
   ctx.fillStyle = spec.color;
   ctx.fill();
-  stroke(ctx, L, scale);
-  // Візерунок.
-  ctx.strokeStyle = '#639922';
-  ctx.lineWidth = Math.max(1, L * 0.025);
+  ctx.save();
+  body();
+  ctx.clip();
+  // Світліша середина й плямки.
+  ctx.fillStyle = spec.accent;
   ctx.beginPath();
-  ctx.moveTo(-L * 0.18, L * 0.06);
-  ctx.lineTo(-L * 0.1, -L * 0.2);
-  ctx.moveTo(L * 0.1, L * 0.06);
-  ctx.lineTo(L * 0.04, -L * 0.2);
-  ctx.moveTo(-L * 0.32, -L * 0.07);
-  ctx.lineTo(L * 0.26, -L * 0.07);
+  ctx.ellipse(L * 0.06, 0, L * 0.22, L * 0.12, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(90, 50, 20, 0.35)';
+  for (const [sx, sy, r] of [[-0.02, -0.2, 0.035], [0.06, -0.14, 0.025], [-0.02, 0.2, 0.035], [0.06, 0.14, 0.025], [-0.08, 0.04, 0.02]]) {
+    ctx.beginPath();
+    ctx.arc(L * sx, L * sy, L * r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  body();
+  ctx.strokeStyle = CONFIG.outline.color;
+  ctx.lineWidth = Math.max(1.4, Math.min(CONFIG.outline.width * scale * 1.2, L * 0.07));
+  ctx.lineJoin = 'round';
   ctx.stroke();
-  // Обідок панцира.
-  ctx.beginPath();
-  ctx.moveTo(-L * 0.44, L * 0.08);
-  ctx.lineTo(L * 0.36, L * 0.08);
-  stroke(ctx, L, scale);
+  ctx.restore();
+
+  // Обличчя спереду.
+  eye(ctx, L * 0.22, -L * 0.055, L * 0.035);
+  eye(ctx, L * 0.22, L * 0.055, L * 0.035);
+  blush(ctx, L * 0.15, -L * 0.1, L * 0.025);
+  blush(ctx, L * 0.15, L * 0.1, L * 0.025);
 }
 
 function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, t: number): void {

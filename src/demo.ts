@@ -49,20 +49,26 @@ export function randomTx(kind: Kind = pickKind()): Tx {
 
 /** Генератор потоку: викликайте tick(dt) щокадру, він повертає нові транзакції. */
 export class DemoStream {
-  private next = this.interval();
-
-  private interval(): number {
-    // Експоненційні інтервали, як у справжнього випадкового потоку.
-    return -Math.log(1 - Math.random()) / CONFIG.DEMO.txPerSec;
-  }
+  private nextFish = gap(CONFIG.DEMO.txPerSec);
+  private nextPlankton = gap(CONFIG.DEMO.planktonPerSec);
 
   tick(dt: number): Tx[] {
     const out: Tx[] = [];
-    this.next -= dt;
-    while (this.next <= 0) {
+    this.nextFish -= dt;
+    while (this.nextFish <= 0) {
       out.push(randomTx());
-      this.next += this.interval();
+      this.nextFish += gap(CONFIG.DEMO.txPerSec);
+    }
+    this.nextPlankton -= dt;
+    while (this.nextPlankton <= 0) {
+      out.push(randomTx('plankton'));
+      this.nextPlankton += gap(CONFIG.DEMO.planktonPerSec);
     }
     return out;
   }
+}
+
+/** Експоненційні інтервали, як у справжнього випадкового потоку. */
+function gap(perSec: number): number {
+  return -Math.log(1 - Math.random()) / perSec;
 }

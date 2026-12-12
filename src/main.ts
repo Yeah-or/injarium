@@ -64,6 +64,7 @@ demoBadge.hidden = false;
 // Під час старту показуємо всіх шість категорій, щоб океан не був порожнім.
 for (const k of KINDS) addTx(randomTx(k.kind), Math.random() * 5);
 for (let i = 0; i < CONFIG.DEMO.warmup; i++) addTx(randomTx(), Math.random() * 5);
+for (let i = 0; i < CONFIG.DEMO.planktonPerSec * 5; i++) addTx(randomTx('plankton'), Math.random() * 5);
 
 let last = performance.now();
 let t = 0;

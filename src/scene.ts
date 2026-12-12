@@ -91,14 +91,39 @@ function drawSprout(ctx: CanvasRenderingContext2D, x: number, y: number, size: n
 }
 
 function drawLeaf(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, dir: -1 | 1, scale: number): void {
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.quadraticCurveTo(x + dir * len * 0.35, y - len * 0.75, x + dir * len, y - len * 0.45);
-  ctx.quadraticCurveTo(x + dir * len * 0.55, y + len * 0.05, x, y);
-  ctx.closePath();
+  const shape = () => {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + dir * len * 0.3, y - len * 0.78, x + dir * len, y - len * 0.5);
+    ctx.quadraticCurveTo(x + dir * len * 0.62, y + len * 0.08, x, y);
+    ctx.closePath();
+  };
+  shape();
   ctx.fillStyle = C.pipLeaf;
   ctx.fill();
-  outline(ctx, scale, 0.8);
+  ctx.save();
+  shape();
+  ctx.clip();
+  // Темніша нижня половина листка.
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.quadraticCurveTo(x + dir * len * 0.55, y - len * 0.2, x + dir * len, y - len * 0.5);
+  ctx.lineTo(x + dir * len, y + len);
+  ctx.lineTo(x, y + len);
+  ctx.closePath();
+  ctx.fillStyle = C.pipLeafShade;
+  ctx.fill();
+  // Прожилка.
+  ctx.beginPath();
+  ctx.moveTo(x + dir * len * 0.08, y - len * 0.06);
+  ctx.quadraticCurveTo(x + dir * len * 0.5, y - len * 0.3, x + dir * len * 0.82, y - len * 0.46);
+  ctx.strokeStyle = C.pipLeafVein;
+  ctx.lineWidth = Math.max(1, len * 0.05);
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  ctx.restore();
+  shape();
+  outline(ctx, scale, 0.85);
 }
 
 // ---------- Вода ----------
@@ -138,71 +163,127 @@ export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number): voi
 
 // ---------- Човен і Pip ----------
 
-/** Малює Pip у локальних координатах: центр тіла в (0,0), висота тіла h. */
-export function drawPip(ctx: CanvasRenderingContext2D, h: number, scale: number, t: number): void {
-  const w = h * 0.86;
-  // Стебло й листочки.
-  ctx.beginPath();
-  ctx.moveTo(0, -h * 0.48);
-  ctx.lineTo(0, -h * 0.64);
-  outline(ctx, scale, 1.2);
-  const sway = Math.sin(t * 2.2) * 0.08;
-  ctx.save();
-  ctx.translate(0, -h * 0.64);
-  ctx.rotate(sway);
-  drawLeaf(ctx, 0, 0, h * 0.42, -1, scale);
-  drawLeaf(ctx, 0, 0, h * 0.5, 1, scale);
-  ctx.restore();
-
-  // Тіло-яйце.
+/** Контур тіла Pip: яйце, ширше донизу. */
+function pipBodyPath(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.beginPath();
   ctx.moveTo(0, -h / 2);
-  ctx.bezierCurveTo(w * 0.62, -h / 2, w * 0.56, h / 2, 0, h / 2);
-  ctx.bezierCurveTo(-w * 0.56, h / 2, -w * 0.62, -h / 2, 0, -h / 2);
+  ctx.bezierCurveTo(w * 0.6, -h / 2, w * 0.58, h / 2, 0, h / 2);
+  ctx.bezierCurveTo(-w * 0.58, h / 2, -w * 0.6, -h / 2, 0, -h / 2);
   ctx.closePath();
+}
+
+/** Малює Pip у локальних координатах: центр тіла в (0,0), висота тіла h. */
+export function drawPip(ctx: CanvasRenderingContext2D, h: number, scale: number, t: number): void {
+  const w = h * 0.95;
+  const lw = Math.max(1.5, CONFIG.outline.width * scale * 1.15);
+
+  // Коротке стебло: чорний контур, усередині зелене.
+  const stemTop = -h * 0.57;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -h * 0.46);
+  ctx.lineTo(0, stemTop);
+  ctx.strokeStyle = CONFIG.outline.color;
+  ctx.lineWidth = w * 0.1 + lw;
+  ctx.stroke();
+  ctx.strokeStyle = C.pipStem;
+  ctx.lineWidth = w * 0.1 - lw * 0.3;
+  ctx.stroke();
+
+  // Листочки гойдаються.
+  const sway = Math.sin(t * 2.2) * 0.07;
+  ctx.save();
+  ctx.translate(0, stemTop);
+  ctx.rotate(sway);
+  drawLeaf(ctx, 0, 0, h * 0.4, -1, scale);
+  drawLeaf(ctx, 0, 0, h * 0.48, 1, scale);
+  ctx.restore();
+
+  // Тіло.
+  pipBodyPath(ctx, w, h);
   ctx.fillStyle = C.pip;
   ctx.fill();
-  outline(ctx, scale, 1.2);
 
-  // Відблиск.
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  // Усе, що всередині тіла, обрізаємо по контуру: рум'янець і тіні не вилазять за край.
+  ctx.save();
+  pipBodyPath(ctx, w, h);
+  ctx.clip();
+  // Темніший низ.
+  ctx.fillStyle = C.pipShade;
   ctx.beginPath();
-  ctx.ellipse(w * 0.18, -h * 0.28, w * 0.09, h * 0.06, -0.6, 0, Math.PI * 2);
+  ctx.ellipse(0, h * 0.5, w * 0.62, h * 0.3, 0, 0, Math.PI * 2);
   ctx.fill();
+  // Світлий кант зліва.
+  ctx.save();
+  ctx.translate(w * 0.045, h * 0.01);
+  pipBodyPath(ctx, w, h);
+  ctx.strokeStyle = 'rgba(190,255,215,0.35)';
+  ctx.lineWidth = w * 0.035;
+  ctx.stroke();
+  ctx.restore();
+  // Глянцевий відблиск.
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.2, -h * 0.29, w * 0.085, h * 0.06, -0.7, 0, Math.PI * 2);
+  ctx.fill();
+  // Рум'янець, відсунутий від краю.
+  ctx.fillStyle = C.blush;
+  for (const dx of [-0.27, 0.27]) {
+    ctx.beginPath();
+    ctx.ellipse(w * dx, h * 0.11, w * 0.085, h * 0.042, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 
-  // Очі (кліпають раз на кілька секунд).
-  const blink = t % 4 < 0.12;
+  // Контур тіла поверх усього.
+  pipBodyPath(ctx, w, h);
+  outline(ctx, scale, 1.15);
+
+  // Очі з двома відблисками; кліпають раз на кілька секунд.
+  const blink = t % 4.5 < 0.13;
   for (const dx of [-0.17, 0.17]) {
     const ex = w * dx;
     const ey = -h * 0.04;
     ctx.fillStyle = '#111';
     ctx.beginPath();
-    ctx.ellipse(ex, ey, w * 0.1, blink ? h * 0.012 : h * 0.1, 0, 0, Math.PI * 2);
+    if (blink) {
+      ctx.ellipse(ex, ey + h * 0.03, w * 0.09, h * 0.014, 0, 0, Math.PI * 2);
+    } else {
+      ctx.ellipse(ex, ey, w * 0.1, h * 0.112, 0, 0, Math.PI * 2);
+    }
     ctx.fill();
     if (!blink) {
       ctx.fillStyle = '#fff';
       ctx.beginPath();
-      ctx.arc(ex + w * 0.025, ey - h * 0.035, w * 0.035, 0, Math.PI * 2);
+      ctx.ellipse(ex + w * 0.028, ey - h * 0.045, w * 0.036, h * 0.04, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(ex - w * 0.02, ey + h * 0.035, w * 0.018, 0, Math.PI * 2);
+      ctx.arc(ex - w * 0.022, ey + h * 0.045, w * 0.018, 0, Math.PI * 2);
       ctx.fill();
     }
   }
-  // Рум'янець і рот.
-  ctx.fillStyle = C.blush;
-  for (const dx of [-0.32, 0.32]) {
+
+  // Відкритий усміхнений рот із язичком.
+  const mouth = () => {
     ctx.beginPath();
-    ctx.ellipse(w * dx, h * 0.12, w * 0.09, h * 0.045, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.beginPath();
-  ctx.moveTo(-w * 0.07, h * 0.12);
-  ctx.quadraticCurveTo(0, h * 0.24, w * 0.07, h * 0.12);
-  ctx.closePath();
+    ctx.moveTo(-w * 0.08, h * 0.12);
+    ctx.lineTo(w * 0.08, h * 0.12);
+    ctx.bezierCurveTo(w * 0.08, h * 0.25, -w * 0.08, h * 0.25, -w * 0.08, h * 0.12);
+    ctx.closePath();
+  };
+  mouth();
   ctx.fillStyle = C.mouth;
   ctx.fill();
-  outline(ctx, scale, 0.6);
+  ctx.save();
+  mouth();
+  ctx.clip();
+  ctx.fillStyle = C.tongue;
+  ctx.beginPath();
+  ctx.ellipse(0, h * 0.235, w * 0.055, h * 0.04, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  mouth();
+  outline(ctx, scale, 0.75);
 }
 
 /** Малює човен із Pip і вудкою. Повертає кінчик вудки (у координатах екрана). */
@@ -210,76 +291,151 @@ export function drawBoat(ctx: CanvasRenderingContext2D, g: Geo, t: number): Poin
   // Pip — головний герой, тому на малих екранах він зменшується повільніше за риб.
   const s = Math.max(g.scale, 0.7) * CONFIG.BOAT_SCALE;
   const x = g.w * CONFIG.BOAT_X_RATIO;
-  const y = surfaceY(g, x, t) + 2 * s;
-  const tilt = Math.sin(t * 0.9) * 0.035;
   const hullW = 140 * s;
-  const hullH = 30 * s;
+  const hullH = 34 * s;
   const pipH = 64 * s;
+  // Човен осідає у воду: CONFIG.BOAT_DRAFT — частка висоти борту під водою.
+  const top = -hullH * 0.75;
+  const bot = hullH * 0.35;
+  const y = surfaceY(g, x, t) - (bot - (bot - top) * CONFIG.BOAT_DRAFT);
+  const tilt = Math.sin(t * 0.9) * 0.035;
 
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt);
 
-  // Pip сидить у човні; нижню частину ховає борт.
-  // Обличчя Pip над бортом, низ тіла захований у човні.
-  const pipY = -hullH * 0.75 - pipH * 0.3;
+  const boatImg = sprite('boat.png');
+
+  // Внутрішня частина човна, видна над бортом позаду Pip.
+  if (!boatImg) {
+    ctx.beginPath();
+    ctx.ellipse(0, top, hullW * 0.47, hullH * 0.2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = C.boatInside;
+    ctx.fill();
+    outline(ctx, s, 1);
+  }
+
+  // Pip: обличчя над бортом, низ тіла захований у човні.
+  const pipX = -hullW * 0.08;
+  const pipY = top - pipH * 0.3;
   const pipImg = sprite('pip.png');
   ctx.save();
-  ctx.translate(-hullW * 0.08, pipY);
+  ctx.translate(pipX, pipY);
   if (pipImg) drawSprite(ctx, pipImg, pipH * 1.1);
   else drawPip(ctx, pipH, s, t);
   ctx.restore();
 
-  // Вудка: від руки Pip угору й праворуч.
-  const handX = -hullW * 0.08 + pipH * 0.34;
-  const handY = pipY + pipH * 0.3;
-  const tipX = hullW * 0.62;
-  const tipY = -hullH * 0.6 - pipH * 1.1;
-  ctx.beginPath();
-  ctx.moveTo(handX, handY);
-  ctx.quadraticCurveTo(tipX * 0.7, tipY * 0.55, tipX, tipY);
-  ctx.strokeStyle = C.rod;
-  ctx.lineWidth = Math.max(2, 4 * s);
-  ctx.lineCap = 'round';
-  ctx.stroke();
-  // Ручка Pip на вудці.
-  ctx.beginPath();
-  ctx.ellipse(handX, handY, pipH * 0.09, pipH * 0.07, 0, 0, Math.PI * 2);
-  ctx.fillStyle = C.pip;
-  ctx.fill();
-  outline(ctx, s, 0.9);
-
   // Корпус човна.
-  const boatImg = sprite('boat.png');
   if (boatImg) {
     ctx.save();
-    ctx.translate(0, -hullH * 0.3);
+    ctx.translate(0, (top + bot) / 2);
     drawSprite(ctx, boatImg, hullW * 1.05);
     ctx.restore();
   } else {
-    ctx.beginPath();
-    ctx.moveTo(-hullW / 2, -hullH * 0.75);
-    ctx.lineTo(hullW / 2, -hullH * 0.75);
-    ctx.quadraticCurveTo(hullW * 0.46, hullH * 0.35, hullW * 0.3, hullH * 0.35);
-    ctx.lineTo(-hullW * 0.3, hullH * 0.35);
-    ctx.quadraticCurveTo(-hullW * 0.46, hullH * 0.35, -hullW / 2, -hullH * 0.75);
-    ctx.closePath();
+    const hull = () => {
+      ctx.beginPath();
+      ctx.moveTo(-hullW * 0.52, top - hullH * 0.08);
+      ctx.lineTo(hullW * 0.52, top - hullH * 0.08);
+      ctx.bezierCurveTo(hullW * 0.48, bot * 0.6, hullW * 0.36, bot, hullW * 0.22, bot);
+      ctx.lineTo(-hullW * 0.22, bot);
+      ctx.bezierCurveTo(-hullW * 0.36, bot, -hullW * 0.48, bot * 0.6, -hullW * 0.52, top - hullH * 0.08);
+      ctx.closePath();
+    };
+    hull();
     ctx.fillStyle = C.boat;
     ctx.fill();
-    outline(ctx, s, 1.2);
+    ctx.save();
+    hull();
+    ctx.clip();
+    // Темніше днище.
+    ctx.fillStyle = C.boatDark;
     ctx.beginPath();
-    ctx.moveTo(-hullW * 0.42, -hullH * 0.2);
-    ctx.lineTo(hullW * 0.42, -hullH * 0.2);
+    ctx.ellipse(0, bot + hullH * 0.05, hullW * 0.5, hullH * 0.32, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Дошки.
     ctx.strokeStyle = C.boatDark;
-    ctx.lineWidth = Math.max(1.5, 2.5 * s);
+    ctx.lineWidth = Math.max(1, 2 * s);
+    for (const py of [-0.32, 0.02]) {
+      ctx.beginPath();
+      ctx.moveTo(-hullW * 0.6, hullH * py);
+      ctx.quadraticCurveTo(0, hullH * (py + 0.08), hullW * 0.6, hullH * py);
+      ctx.stroke();
+    }
+    // Світлий планшир зверху.
+    ctx.fillStyle = C.boatRim;
+    ctx.fillRect(-hullW * 0.6, top - hullH * 0.1, hullW * 1.2, hullH * 0.22);
+    ctx.beginPath();
+    ctx.moveTo(-hullW * 0.6, top + hullH * 0.12);
+    ctx.lineTo(hullW * 0.6, top + hullH * 0.12);
+    ctx.strokeStyle = CONFIG.outline.color;
+    ctx.lineWidth = Math.max(1, 1.6 * s);
     ctx.stroke();
+    ctx.restore();
+    hull();
+    outline(ctx, s, 1.2);
   }
 
-  // Кінчик вудки в координатах екрана.
+  // Вудка й лапка Pip поверх борту: Pip тримається за край човна.
+  const handX = pipX + pipH * 0.42;
+  const handY = top - pipH * 0.02;
+  const tipX = hullW * 0.62;
+  const tipY = top - pipH * 1.1;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(handX - pipH * 0.08, handY + pipH * 0.05);
+  ctx.quadraticCurveTo(tipX * 0.7, tipY * 0.55, tipX, tipY);
+  ctx.strokeStyle = CONFIG.outline.color;
+  ctx.lineWidth = Math.max(3, 6 * s);
+  ctx.stroke();
+  ctx.strokeStyle = C.rod;
+  ctx.lineWidth = Math.max(1.5, 3.2 * s);
+  ctx.stroke();
+  // Лапка Pip на вудці.
+  ctx.beginPath();
+  ctx.ellipse(handX, handY, pipH * 0.1, pipH * 0.08, -0.4, 0, Math.PI * 2);
+  ctx.fillStyle = C.pip;
+  ctx.fill();
+  outline(ctx, s, 0.95);
+
   const cos = Math.cos(tilt);
   const sin = Math.sin(tilt);
   const tip = { x: x + tipX * cos - tipY * sin, y: y + tipX * sin + tipY * cos };
   ctx.restore();
+
+  // Вода перед човном: підводна частина видна крізь напівпрозору воду.
+  const x0 = x - hullW * 0.62;
+  const x1 = x + hullW * 0.62;
+  const step = 4;
+  ctx.beginPath();
+  ctx.moveTo(x0, surfaceY(g, x0, t));
+  for (let xx = x0 + step; xx <= x1; xx += step) ctx.lineTo(xx, surfaceY(g, xx, t));
+  ctx.lineTo(x1, surfaceY(g, x1, t));
+  ctx.lineTo(x1, y + bot + hullH * 0.5);
+  ctx.lineTo(x0, y + bot + hullH * 0.5);
+  ctx.closePath();
+  ctx.fillStyle = C.waterFront;
+  ctx.fill();
+  // Лінія поверхні поверх човна.
+  ctx.beginPath();
+  ctx.moveTo(x0, surfaceY(g, x0, t));
+  for (let xx = x0 + step; xx <= x1; xx += step) ctx.lineTo(xx, surfaceY(g, xx, t));
+  ctx.strokeStyle = C.surface;
+  ctx.lineWidth = Math.max(2, 3 * g.scale);
+  ctx.stroke();
+  // Піна біля бортів.
+  ctx.strokeStyle = C.foam;
+  ctx.lineWidth = Math.max(1.5, 2.2 * s);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 2; i++) {
+      const fx = x + side * hullW * (0.5 + i * 0.09 + 0.02 * Math.sin(t * 2 + i));
+      const fy = surfaceY(g, fx, t);
+      const r = (6 - i * 2) * s;
+      ctx.beginPath();
+      ctx.arc(fx, fy + r * 0.2, r, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+    }
+  }
+
   return tip;
 }
 
