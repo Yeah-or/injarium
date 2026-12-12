@@ -1,22 +1,25 @@
 import './style.css';
 import { CONFIG, KINDS } from './config';
 import { DemoStream, randomTx } from './demo';
-import { Fish } from './fish';
+import { Ocean } from './ecosystem';
 import { drawBoat, drawLand, drawLineAndHook, drawSky, drawWater, makeGeo, type Geo } from './scene';
 import { loadSprites } from './sprites';
-import type { Tx } from './types';
 
 const params = new URLSearchParams(location.search);
 const showFps = params.has('fps');
+/** ?stress=1 — у 4 рази більше транзакцій, щоб перевірити продуктивність на лімітах. */
+const stress = params.has('stress');
 
 const canvas = document.getElementById('ocean') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
 const demoBadge = document.getElementById('demo-badge')!;
 const fpsEl = document.getElementById('fps')!;
+const whaleBanner = document.getElementById('whale-banner')!;
 
 loadSprites(['pip.png', 'boat.png', ...KINDS.map((k) => k.sprite)]);
 
 let geo: Geo = makeGeo(window.innerWidth, window.innerHeight);
+const ocean = new Ocean();
 
 function resize(): void {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -25,65 +28,67 @@ function resize(): void {
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  geo = makeGeo(w, h);
+  const next = makeGeo(w, h);
+  ocean.resize(geo, next);
+  geo = next;
 }
 window.addEventListener('resize', resize);
 resize();
 
-// Риби, розкладені за категоріями (індекс = ранг у KINDS).
-const buckets: Fish[][] = KINDS.map(() => []);
+// ---------- Банер кита ----------
 
-/** Прибирає найстаріших дрібних, якщо перевищено ліміти. Акули й кити не зникають. */
-function enforceLimits(): void {
-  const alive = (arr: Fish[]) => arr.filter((f) => !f.dismissed);
-  const plankton = alive(buckets[0]);
-  for (let i = 0; i < plankton.length - CONFIG.LIMITS.plankton; i++) plankton[i].dismiss();
-
-  const protectedFrom = KINDS.findIndex((k) => k.kind === 'shark');
-  let others = 0;
-  for (let r = 1; r < buckets.length; r++) others += alive(buckets[r]).length;
-  let excess = others - CONFIG.LIMITS.others;
-  for (let r = 1; r < protectedFrom && excess > 0; r++) {
-    for (const f of alive(buckets[r])) {
-      if (excess <= 0) break;
-      f.dismiss();
-      excess--;
-    }
-  }
+function formatUsd(v: number): string {
+  if (v >= 1e6) return `$${(v / 1e6).toFixed(2)}M`;
+  if (v >= 1e3) return `$${(v / 1e3).toFixed(1)}k`;
+  return `$${v.toFixed(0)}`;
 }
 
-function addTx(tx: Tx, startAge = 0): void {
-  const f = new Fish(tx, geo, startAge);
-  buckets[f.rank].push(f);
-  enforceLimits();
-}
+let bannerTimer = 0;
+ocean.events.onWhale = (f) => {
+  whaleBanner.textContent = '';
+  const title = document.createElement('strong');
+  title.textContent = 'Кит у воді!';
+  const sum = document.createElement('span');
+  sum.className = 'sum';
+  sum.textContent = `${formatUsd(f.tx.usd)} ${f.tx.token}`;
+  const from = document.createElement('span');
+  from.className = 'from';
+  from.textContent = f.tx.from;
+  whaleBanner.append(title, sum, from);
+  whaleBanner.classList.add('show');
+  window.clearTimeout(bannerTimer);
+  bannerTimer = window.setTimeout(() => whaleBanner.classList.remove('show'), CONFIG.WHALE_BANNER_SEC * 1000);
+};
 
-// Джерело даних. Живий потік Injective з'явиться на етапі 4; поки що завжди демо.
-const demo = new DemoStream();
+// ---------- Джерело даних ----------
+
+// Живий потік Injective з'явиться на етапі 4; поки що завжди демо.
+const demo = new DemoStream(stress ? 4 : 1);
 demoBadge.hidden = false;
 // Під час старту показуємо всіх шість категорій, щоб океан не був порожнім.
-for (const k of KINDS) addTx(randomTx(k.kind), Math.random() * 5);
-for (let i = 0; i < CONFIG.DEMO.warmup; i++) addTx(randomTx(), Math.random() * 5);
-for (let i = 0; i < CONFIG.DEMO.planktonPerSec * 5; i++) addTx(randomTx('plankton'), Math.random() * 5);
+const warm = { silent: true };
+for (const k of KINDS) ocean.add(randomTx(k.kind), geo, { ...warm, startAge: Math.random() * 5 });
+for (let i = 0; i < CONFIG.DEMO.warmup; i++) ocean.add(randomTx(), geo, { ...warm, startAge: Math.random() * 5 });
+for (let i = 0; i < CONFIG.DEMO.planktonPerSec * 5; i++) {
+  ocean.add(randomTx('plankton'), geo, { ...warm, startAge: Math.random() * 5 });
+}
+
+// ---------- Головний цикл ----------
 
 let last = performance.now();
 let t = 0;
 let frames = 0;
 let fpsTime = 0;
+let workMs = 0;
 
 function frame(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   t += dt;
+  const t0 = performance.now();
 
-  for (const tx of demo.tick(dt)) addTx(tx);
-
-  for (const bucket of buckets) {
-    for (const f of bucket) f.update(dt, geo);
-    let j = 0;
-    for (const f of bucket) if (!f.dead) bucket[j++] = f;
-    bucket.length = j;
-  }
+  for (const tx of demo.tick(dt)) ocean.add(tx, geo);
+  ocean.update(dt, geo);
 
   const g = geo;
   drawSky(ctx, g, t);
@@ -91,6 +96,7 @@ function frame(now: number): void {
   drawWater(ctx, g, t);
 
   // Великі позаду, дрібні попереду.
+  const buckets = ocean.buckets;
   for (let r = buckets.length - 1; r >= 0; r--) for (const f of buckets[r]) f.draw(ctx, g);
 
   const tip = drawBoat(ctx, g, t);
@@ -100,14 +106,15 @@ function frame(now: number): void {
   };
   drawLineAndHook(ctx, g, tip, hook, t);
 
+  workMs += performance.now() - t0;
   if (showFps) {
     frames++;
     fpsTime += dt;
     if (fpsTime >= 0.5) {
-      const count = buckets.reduce((a, b) => a + b.length, 0);
-      fpsEl.textContent = `${Math.round(frames / fpsTime)} fps · ${count} істот`;
+      fpsEl.textContent = `${Math.round(frames / fpsTime)} fps · ${(workMs / frames).toFixed(1)} мс/кадр · ${ocean.count} істот · з'їдено ${ocean.eatenFish}`;
       frames = 0;
       fpsTime = 0;
+      workMs = 0;
     }
   }
 
@@ -116,3 +123,6 @@ function frame(now: number): void {
 
 fpsEl.hidden = !showFps;
 requestAnimationFrame(frame);
+
+// Для налагодження з консолі браузера.
+(window as unknown as { ocean: Ocean }).ocean = ocean;

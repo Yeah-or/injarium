@@ -13,3 +13,25 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #032720; }
 }
 #hud .badge[hidden], #hud .fps[hidden] { display: none; }
 #hud .fps { font-size: 11px; font-weight: 500; opacity: 0.8; }
+#whale-banner {
+  position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top));
+  transform: translate(-50%, calc(-100% - 40px)); visibility: hidden;
+  transition: transform 0.45s cubic-bezier(.2,1.4,.4,1), visibility 0s linear 0.45s;
+  display: flex; align-items: baseline; gap: 10px; padding: 10px 16px;
+  background: #C9D2F0; color: #1E2552; border: 2.5px solid #111; border-radius: 14px;
+  box-shadow: 0 3px 0 #111;
+  font: 500 14px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  pointer-events: none; white-space: nowrap; max-width: calc(100vw - 24px);
+}
+#whale-banner.show { transform: translate(-50%, 0); visibility: visible; transition: transform 0.45s cubic-bezier(.2,1.4,.4,1); }
+#whale-banner strong { font-weight: 700; }
+#whale-banner .sum { font-weight: 700; font-size: 16px; }
+#whale-banner .from { opacity: 0.75; font-size: 12px; }
+@media (max-width: 600px) {
+  #whale-banner {
+    top: auto; bottom: max(16px, env(safe-area-inset-bottom));
+    transform: translate(-50%, calc(100% + 40px));
+    font-size: 13px; gap: 8px; padding: 8px 12px;
+  }
+  #whale-banner .sum { font-size: 15px; }
+}

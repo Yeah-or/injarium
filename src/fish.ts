@@ -8,33 +8,58 @@ export function kindFor(usd: number): KindSpec {
   return KINDS[0];
 }
 
-const rand = (a: number, b: number) => a + Math.random() * (b - a);
+export const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+export type FishState = 'wander' | 'chase' | 'flee';
 
 export class Fish {
   readonly tx: Tx;
   readonly spec: KindSpec;
   readonly rank: number;
   x: number;
-  /** Глибина як частка висоти води. */
-  depth: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** Куди дивиться риба: 1 праворуч, -1 ліворуч. */
   dir: 1 | -1;
+  /** Куди пливе, коли нічим не зайнята. */
+  cruiseDir: 1 | -1;
+  state: FishState = 'wander';
+  target: Fish | null = null;
+  chaseT = 0;
+  cooldown = 0;
   age: number;
   life: number;
-  /** Множник розміру (хижаки ростуть на етапі 2). */
+  /** Множник розміру: хижаки ростуть після кожної здобичі. */
   grow = 1;
   /** Риба вже зникає (через ліміт або з'їдена). */
   dismissed = false;
-  private phase = Math.random() * Math.PI * 2;
-  private speedK = rand(0.8, 1.2);
-  private driftY = rand(-1, 1);
+  /** Риба з'їдена: швидко зменшується й тьмяніє. */
+  eaten = false;
+  /** Золота рибка (етап 3): її не можна з'їсти. */
+  golden = false;
+  /** Наскільки відкритий рот кита, 0..1. */
+  mouth = 0;
+  readonly phase = Math.random() * Math.PI * 2;
+  readonly speedK = rand(0.85, 1.15);
 
-  constructor(tx: Tx, g: Geo, startAge = 0) {
+  constructor(tx: Tx, g: Geo, startAge = 0, near?: { x: number; y: number; dir?: 1 | -1; spread: number }) {
     this.tx = tx;
     this.spec = kindFor(tx.usd);
     this.rank = KINDS.indexOf(this.spec);
-    this.x = rand(0.04, 0.96) * g.w;
-    this.depth = rand(this.spec.depth[0], this.spec.depth[1]);
-    this.dir = Math.random() < 0.5 ? 1 : -1;
+    const [d0, d1] = this.spec.depth;
+    if (near) {
+      this.x = near.x + rand(-near.spread, near.spread);
+      this.y = near.y + rand(-near.spread, near.spread) * 0.6;
+    } else {
+      this.x = rand(0.04, 0.96) * g.w;
+      this.y = g.waterTop + rand(d0, d1) * g.waterH;
+    }
+    this.cruiseDir = near?.dir ?? (Math.random() < 0.5 ? 1 : -1);
+    this.dir = this.cruiseDir;
+    const sp = this.cruise(g);
+    this.vx = this.kind === 'plankton' ? 0 : this.cruiseDir * sp;
+    this.vy = 0;
     this.age = startAge;
     this.life = this.spec.lifeSec * rand(0.9, 1.1);
   }
@@ -47,49 +72,65 @@ export class Fish {
     return this.age >= this.life;
   }
 
+  /** Звичайна швидкість у px/с. */
+  cruise(g: Geo): number {
+    return this.spec.speed * this.speedK * g.scale;
+  }
+
   /** Плавно прибрати рибу (fade out) замість миттєвого зникнення. */
-  dismiss(): void {
+  dismiss(fadeSec: number = CONFIG.FADE_SEC): void {
     this.dismissed = true;
-    this.life = Math.min(this.life, this.age + CONFIG.FADE_SEC);
+    this.target = null;
+    this.life = Math.min(this.life, this.age + fadeSec);
   }
 
   alpha(): number {
-    const f = CONFIG.FADE_SEC;
-    return Math.max(0, Math.min(1, this.age / f, (this.life - this.age) / f));
+    const f = this.eaten ? CONFIG.BEHAVIOR.eatenFadeSec : CONFIG.FADE_SEC;
+    return Math.max(0, Math.min(1, this.age / CONFIG.FADE_SEC, (this.life - this.age) / f));
   }
 
   size(g: Geo): number {
     return this.spec.size * g.scale * this.grow;
   }
 
-  y(g: Geo): number {
-    const wobble = this.kind === 'plankton' ? 3 : 6 + this.spec.size * 0.05;
-    return g.waterTop + this.depth * g.waterH + Math.sin(this.age * 1.1 + this.phase) * wobble * g.scale;
+  /** Точка рота (спереду по ходу руху). */
+  mouthX(g: Geo): number {
+    return this.x + this.dir * this.size(g) * 0.4;
   }
 
-  update(dt: number, g: Geo): void {
+  /** Зсув по вертикалі для «живого» погойдування під час малювання. */
+  private bob(g: Geo): number {
+    const amp = this.kind === 'plankton' ? 3 : this.state === 'wander' ? 4 + this.spec.size * 0.03 : 1.5;
+    return Math.sin(this.age * 1.1 + this.phase) * amp * g.scale;
+  }
+
+  /** Рух до бажаної швидкості з плавним поворотом. */
+  steer(dvx: number, dvy: number, dt: number, turnRate: number): void {
+    const k = Math.min(1, turnRate * dt);
+    this.vx += (dvx - this.vx) * k;
+    this.vy += (dvy - this.vy) * k;
+  }
+
+  integrate(dt: number, g: Geo): void {
     this.age += dt;
-    const sp = this.spec.speed * this.speedK * g.scale;
-    if (this.kind === 'plankton') {
-      this.x += Math.sin(this.age * 0.7 + this.phase) * sp * dt;
-      this.depth += this.driftY * 0.004 * dt;
-    } else {
-      this.x += this.dir * sp * dt;
-    }
+    if (this.cooldown > 0) this.cooldown -= dt;
+    this.mouth = Math.max(0, this.mouth - dt * 1.5);
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
     const half = this.size(g) / 2;
-    if (this.x > g.w - half) this.dir = -1;
-    else if (this.x < half) this.dir = 1;
-    const [d0, d1] = this.spec.depth;
-    if (this.depth < d0 || this.depth > d1) this.driftY = -this.driftY;
-    this.depth = Math.max(d0, Math.min(d1, this.depth));
+    this.x = Math.max(-half * 0.5, Math.min(g.w + half * 0.5, this.x));
+    this.y = Math.max(g.waterTop + half * 0.3 + 4, Math.min(g.h - half * 0.3, this.y));
+    const turn = 6 * g.scale;
+    if (this.vx > turn) this.dir = 1;
+    else if (this.vx < -turn) this.dir = -1;
   }
 
   draw(ctx: CanvasRenderingContext2D, g: Geo): void {
     const a = this.alpha();
     if (a <= 0) return;
     const x = this.x;
-    const y = this.y(g);
-    const size = this.size(g);
+    const y = this.y + this.bob(g);
+    const size = this.size(g) * (this.eaten ? 0.4 + 0.6 * a : 1);
 
     if (this.kind === 'plankton') {
       const img = sprite(this.spec.sprite);
@@ -120,9 +161,12 @@ export class Fish {
     ctx.globalAlpha = a;
     ctx.translate(x, y);
     if (this.dir < 0) ctx.scale(-1, 1);
+    // Легкий нахил у бік руху по вертикалі.
+    // Після дзеркалення додатний кут так само опускає ніс донизу.
+    ctx.rotate(Math.max(-0.35, Math.min(0.35, this.vy / (Math.abs(this.vx) + 1))));
     const img = sprite(this.spec.sprite);
     if (img) drawSprite(ctx, img, size);
-    else drawCreature(ctx, this.spec, size, g.scale, this.age + this.phase);
+    else drawCreature(ctx, this.spec, size, g.scale, this.age * (this.state === 'wander' ? 1 : 1.8) + this.phase, this.mouth);
     ctx.restore();
   }
 }
@@ -157,7 +201,7 @@ function blush(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number):
   ctx.fill();
 }
 
-function drawCreature(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, t: number): void {
+function drawCreature(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, t: number, mouth: number): void {
   switch (spec.kind) {
     case 'fry':
     case 'fish':
@@ -167,7 +211,7 @@ function drawCreature(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, 
     case 'shark':
       return drawShark(ctx, spec, L, scale, t);
     case 'whale':
-      return drawWhale(ctx, spec, L, scale, t);
+      return drawWhale(ctx, spec, L, scale, t, mouth);
     default:
       return;
   }
@@ -345,7 +389,7 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   ctx.stroke();
 }
 
-function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, t: number): void {
+function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, t: number, mouth: number): void {
   const flick = Math.sin(t * 1.2) * 0.1;
   // Хвіст-плавник.
   ctx.save();
@@ -404,6 +448,17 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   // Обличчя.
   eye(ctx, L * 0.36, -L * 0.01, L * 0.026);
   blush(ctx, L * 0.32, L * 0.05, L * 0.03);
+  if (mouth > 0.05) {
+    ctx.beginPath();
+    ctx.moveTo(L * 0.5, L * 0.03);
+    ctx.quadraticCurveTo(L * 0.42, L * (0.08 + 0.09 * mouth), L * 0.33, L * 0.075);
+    ctx.quadraticCurveTo(L * 0.42, L * 0.07, L * 0.5, L * 0.03);
+    ctx.fillStyle = '#2A1730';
+    ctx.fill();
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = Math.max(1.2, L * 0.008);
+    ctx.stroke();
+  }
   ctx.beginPath();
   ctx.moveTo(L * 0.48, L * 0.05);
   ctx.quadraticCurveTo(L * 0.42, L * 0.09, L * 0.36, L * 0.075);

@@ -1,0 +1,412 @@
+// Океан: зберігає риб, просторову сітку й поведінку (зграї, втеча, полювання, кити).
+import { CONFIG, KINDS, type Kind } from './config';
+import { Fish, kindFor, rand } from './fish';
+import type { Geo } from './scene';
+import type { Tx } from './types';
+
+const B = CONFIG.BEHAVIOR;
+const RANK: Record<Kind, number> = Object.fromEntries(KINDS.map((k, i) => [k.kind, i])) as Record<Kind, number>;
+const SHARK = RANK.shark;
+
+/** Проста просторова сітка: пошук сусідів без перебору всіх пар. */
+class Grid {
+  private cell = 120;
+  private cols = 1;
+  private rows = 1;
+  private cells: Fish[][] = [];
+
+  rebuild(g: Geo, fish: Iterable<Fish>): void {
+    this.cell = Math.max(40, B.gridCell * g.scale);
+    this.cols = Math.max(1, Math.ceil(g.w / this.cell) + 2);
+    this.rows = Math.max(1, Math.ceil(g.h / this.cell) + 2);
+    const n = this.cols * this.rows;
+    while (this.cells.length < n) this.cells.push([]);
+    for (let i = 0; i < n; i++) this.cells[i].length = 0;
+    for (const f of fish) this.cells[this.index(f.x, f.y)].push(f);
+  }
+
+  private index(x: number, y: number): number {
+    const cx = Math.max(0, Math.min(this.cols - 1, Math.floor(x / this.cell) + 1));
+    const cy = Math.max(0, Math.min(this.rows - 1, Math.floor(y / this.cell) + 1));
+    return cy * this.cols + cx;
+  }
+
+  /** Викликає cb для кожної риби в квадраті навколо (x, y) з напівстороною r. */
+  near(x: number, y: number, r: number, cb: (f: Fish) => void): void {
+    const x0 = Math.max(0, Math.floor((x - r) / this.cell) + 1);
+    const x1 = Math.min(this.cols - 1, Math.floor((x + r) / this.cell) + 1);
+    const y0 = Math.max(0, Math.floor((y - r) / this.cell) + 1);
+    const y1 = Math.min(this.rows - 1, Math.floor((y + r) / this.cell) + 1);
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const arr = this.cells[cy * this.cols + cx];
+        for (let i = 0; i < arr.length; i++) cb(arr[i]);
+      }
+    }
+  }
+}
+
+export interface OceanEvents {
+  /** Кит з'явився (не під час початкового наповнення). */
+  onWhale?: (f: Fish) => void;
+}
+
+export class Ocean {
+  /** Риби за категоріями (індекс = ранг у KINDS). */
+  readonly buckets: Fish[][] = KINDS.map(() => []);
+  private grid = new Grid();
+  private active: Fish[] = [];
+  /** Скільки риб (без планктону) з'їли хижаки за сесію. */
+  eatenFish = 0;
+  /** Скільки цяток планктону з'їли. */
+  eatenPlankton = 0;
+  /** Скільки разів кити ковтнули хмару планктону. */
+  whaleGulps = 0;
+  /** Скільки транзакцій-риб прийшло за сесію. */
+  spawned = 0;
+  events: OceanEvents = {};
+  /** Центри хмар планктону (частки ширини й висоти води); повільно дрейфують і зникають. */
+  private clouds: { x: number; y: number; vx: number; vy: number; ttl: number }[] = [];
+
+  private updateClouds(dt: number): void {
+    const c = B.planktonCloud;
+    for (const cl of this.clouds) {
+      cl.ttl -= dt;
+      cl.x += cl.vx * dt;
+      cl.y += cl.vy * dt;
+    }
+    this.clouds = this.clouds.filter((cl) => cl.ttl > 0 && cl.x > 0.03 && cl.x < 0.97 && cl.y > 0.05 && cl.y < 0.95);
+    while (this.clouds.length < c.count) {
+      this.clouds.push({
+        x: rand(0.08, 0.92),
+        y: rand(0.08, 0.92),
+        vx: rand(-0.004, 0.004),
+        vy: rand(-0.003, 0.003),
+        ttl: rand(c.lifeSec * 0.6, c.lifeSec * 1.4),
+      });
+    }
+  }
+
+  get count(): number {
+    let n = 0;
+    for (const b of this.buckets) n += b.length;
+    return n;
+  }
+
+  add(tx: Tx, g: Geo, opts: { startAge?: number; silent?: boolean } = {}): Fish {
+    const kind = kindFor(tx.usd).kind;
+    let near: ConstructorParameters<typeof Fish>[3];
+    if (kind === 'fry' && Math.random() < B.school.joinChance) {
+      const mate = this.randomAlive(RANK.fry);
+      if (mate) near = { x: mate.x, y: mate.y, dir: mate.cruiseDir, spread: B.school.spawnSpread * g.scale };
+    } else if (kind === 'plankton' && Math.random() < B.planktonCloud.joinChance) {
+      const c = this.clouds[(Math.random() * this.clouds.length) | 0];
+      if (c) near = { x: c.x * g.w, y: g.waterTop + c.y * g.waterH, spread: B.planktonCloud.spread * g.scale };
+    }
+    const f = new Fish(tx, g, opts.startAge ?? 0, near);
+    this.buckets[f.rank].push(f);
+    if (kind !== 'plankton') this.spawned++;
+    this.enforceLimits();
+    if (kind === 'whale' && !opts.silent) this.events.onWhale?.(f);
+    return f;
+  }
+
+  private randomAlive(rank: number): Fish | null {
+    const b = this.buckets[rank];
+    for (let tries = 0; tries < 4 && b.length; tries++) {
+      const f = b[(Math.random() * b.length) | 0];
+      if (!f.dismissed) return f;
+    }
+    return null;
+  }
+
+  /** Прибирає найстаріших дрібних, якщо перевищено ліміти. Акули й кити не зникають через ліміт. */
+  private enforceLimits(): void {
+    const plankton = this.buckets[0].filter((f) => !f.dismissed);
+    for (let i = 0; i < plankton.length - CONFIG.LIMITS.plankton; i++) plankton[i].dismiss();
+
+    let others = 0;
+    for (let r = 1; r < this.buckets.length; r++) for (const f of this.buckets[r]) if (!f.dismissed) others++;
+    let excess = others - CONFIG.LIMITS.others;
+    for (let r = 1; r < SHARK && excess > 0; r++) {
+      for (const f of this.buckets[r]) {
+        if (excess <= 0) break;
+        if (f.dismissed || f.golden) continue;
+        f.dismiss();
+        excess--;
+      }
+    }
+  }
+
+  /** Перерахунок позицій після зміни розміру екрана. */
+  resize(from: Geo, to: Geo): void {
+    for (const b of this.buckets) {
+      for (const f of b) {
+        f.x = (f.x / from.w) * to.w;
+        f.y = to.waterTop + ((f.y - from.waterTop) / from.waterH) * to.waterH;
+      }
+    }
+  }
+
+  update(dt: number, g: Geo): void {
+    this.updateClouds(dt);
+    this.active.length = 0;
+    for (const b of this.buckets) for (const f of b) if (!f.dismissed) this.active.push(f);
+    this.grid.rebuild(g, this.active);
+
+    for (const b of this.buckets) {
+      for (const f of b) {
+        if (!f.dismissed) this.think(f, dt, g);
+        f.integrate(dt, g);
+      }
+    }
+
+    for (const b of this.buckets) {
+      let j = 0;
+      for (const f of b) if (!f.dead) b[j++] = f;
+      b.length = j;
+    }
+  }
+
+  // ---------- Поведінка однієї риби ----------
+
+  private think(f: Fish, dt: number, g: Geo): void {
+    const s = g.scale;
+    const cruise = f.cruise(g);
+
+    if (f.kind === 'plankton') {
+      // Повільний дрейф.
+      f.steer(Math.sin(f.age * 0.7 + f.phase) * cruise, Math.cos(f.age * 0.5 + f.phase) * cruise * 0.4, dt, 1);
+      return;
+    }
+
+    // Базове бажання: пливти вперед і тримати свою зону глибини.
+    const half = f.size(g) / 2;
+    if (f.x < half) f.cruiseDir = 1;
+    else if (f.x > g.w - half) f.cruiseDir = -1;
+    let dvx = f.cruiseDir * cruise;
+    let dvy = Math.sin(f.age * 0.4 + f.phase) * cruise * 0.15;
+    const [d0, d1] = f.spec.depth;
+    const zTop = g.waterTop + d0 * g.waterH;
+    const zBot = g.waterTop + d1 * g.waterH;
+    if (f.y < zTop) dvy += Math.min(1, (zTop - f.y) / 60) * cruise * 0.8;
+    else if (f.y > zBot) dvy -= Math.min(1, (f.y - zBot) / 60) * cruise * 0.8;
+    let turn = B.turnRate;
+
+    // 1. Втеча від хижака поруч.
+    const predator = this.nearestPredator(f, g);
+    if (predator) {
+      f.state = 'flee';
+      f.target = null;
+      const dx = f.x - predator.x;
+      const dy = f.y - predator.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const sp = cruise * B.flee.speed;
+      dvx = (dx / d) * sp;
+      dvy = (dy / d) * sp * 0.8;
+      f.cruiseDir = dx >= 0 ? 1 : -1;
+      turn *= 2.2;
+    } else if (f.state === 'flee') {
+      f.state = 'wander';
+    }
+
+    // 2. Полювання.
+    const diet = B.diet[f.kind];
+    if (!predator && diet.length) {
+      if (f.kind === 'whale') {
+        const ty = this.whaleFeed(f, g);
+        if (ty !== null) {
+          dvx *= B.chaseSpeed.whale;
+          dvy = Math.max(-1, Math.min(1, (ty - f.y) / (60 * s))) * cruise * B.chaseSpeed.whale * 0.8;
+        }
+      } else {
+        const t = this.huntTarget(f, dt, g);
+        if (t) {
+          const dx = t.x - f.mouthX(g);
+          const dy = t.y - f.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const sp = cruise * B.chaseSpeed[f.kind];
+          dvx = (dx / d) * sp;
+          dvy = (dy / d) * sp;
+          turn *= 2;
+          if (d < Math.max(8 * s, f.size(g) * 0.22 + t.size(g) * 0.3)) this.eat(f, t, g);
+        }
+      }
+    }
+
+    // 3. Великі не налазять одне на одного.
+    if (f.rank >= RANK.ray) {
+      const r = f.size(g) * 0.7;
+      this.grid.near(f.x, f.y, r, (o) => {
+        if (o === f || o.rank !== f.rank || o.dismissed) return;
+        const dx = f.x - o.x;
+        const dy = f.y - o.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d > r) return;
+        const push = ((r - d) / r) * cruise * 1.5;
+        dvx += (dx / d) * push;
+        dvy += (dy / d) * push;
+      });
+    }
+
+    // 4. Зграя мальків.
+    if (f.kind === 'fry' && f.state !== 'flee') {
+      const r = B.school.radius * s;
+      let n = 0;
+      let ax = 0;
+      let ay = 0;
+      let cx = 0;
+      let cy = 0;
+      let sx = 0;
+      let sy = 0;
+      const sep = B.school.separation * s;
+      this.grid.near(f.x, f.y, r, (o) => {
+        if (o === f || o.rank !== f.rank) return;
+        const dx = o.x - f.x;
+        const dy = o.y - f.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > r * r) return;
+        n++;
+        ax += o.vx;
+        ay += o.vy;
+        cx += dx;
+        cy += dy;
+        if (d2 < sep * sep) {
+          const d = Math.sqrt(d2) || 1;
+          sx -= (dx / d) * (sep - d);
+          sy -= (dy / d) * (sep - d);
+        }
+      });
+      if (n) {
+        dvx += (ax / n - f.vx) * B.school.align * 0.5 + (cx / n) * B.school.cohesion + sx * 2;
+        dvy += (ay / n - f.vy) * B.school.align * 0.5 + (cy / n) * B.school.cohesion + sy * 2;
+        // Підхоплюємо напрямок зграї.
+        if (Math.abs(ax) > n * cruise * 0.3) f.cruiseDir = ax > 0 ? 1 : -1;
+        const sp = Math.hypot(dvx, dvy);
+        const max = cruise * 1.4;
+        if (sp > max) {
+          dvx = (dvx / sp) * max;
+          dvy = (dvy / sp) * max;
+        }
+      }
+    }
+
+    f.steer(dvx, dvy, dt, turn);
+  }
+
+  private canEat(p: Fish, prey: Fish): boolean {
+    return !prey.dismissed && !prey.golden && prey.rank < p.rank && B.diet[p.kind].includes(prey.kind);
+  }
+
+  private nearestPredator(f: Fish, g: Geo): Fish | null {
+    const r = B.flee.radius * g.scale * (f.kind === 'fry' ? 1 : 0.8);
+    let best: Fish | null = null;
+    let bestD = r * r;
+    this.grid.near(f.x, f.y, r, (o) => {
+      if (o.rank <= f.rank || !this.canEat(o, f)) return;
+      // Тікаємо лише від тих, хто полює або дуже близько.
+      const dx = o.x - f.x;
+      const dy = o.y - f.y;
+      const d2 = dx * dx + dy * dy;
+      // Від того, хто женеться саме за нею, риба тікає здалеку; від інших — лише зовсім поруч.
+      const close = o.target === f ? d2 : d2 * 6;
+      if (close < bestD) {
+        bestD = close;
+        best = o;
+      }
+    });
+    return best;
+  }
+
+  private huntTarget(f: Fish, dt: number, g: Geo): Fish | null {
+    const t = f.target;
+    if (t && this.canEat(f, t) && f.chaseT < B.chaseMaxSec) {
+      f.chaseT += dt;
+      return t;
+    }
+    if (t) {
+      // Не наздогнав: відпочиває.
+      f.target = null;
+      f.state = 'wander';
+      f.cooldown = B.chaseCooldownSec;
+    }
+    if (f.cooldown > 0) return null;
+
+    const r = B.sense[f.kind] * g.scale;
+    const mx = f.mouthX(g);
+    let best: Fish | null = null;
+    let bestScore = Infinity;
+    this.grid.near(mx, f.y, r, (o) => {
+      if (!this.canEat(f, o)) return;
+      const dx = o.x - mx;
+      const dy = o.y - f.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > r * r) return;
+      // Дрібні хижаки бачать лише попереду себе.
+      if (f.kind !== 'shark' && dx * f.dir < -f.size(g) * 0.2) return;
+      // Акули віддають перевагу більшій здобичі.
+      const score = d2 / (1 + o.rank * (f.kind === 'shark' ? 1.5 : 0));
+      if (score < bestScore) {
+        bestScore = score;
+        best = o;
+      }
+    });
+    if (best) {
+      f.target = best;
+      f.state = 'chase';
+      f.chaseT = 0;
+    } else {
+      f.state = 'wander';
+    }
+    return best;
+  }
+
+  private eat(p: Fish, prey: Fish, g: Geo, grow = true): void {
+    prey.eaten = true;
+    prey.dismiss(CONFIG.BEHAVIOR.eatenFadeSec);
+    prey.vx = (p.mouthX(g) - prey.x) * 4;
+    prey.vy = (p.y - prey.y) * 4;
+    if (prey.kind === 'plankton') this.eatenPlankton++;
+    else this.eatenFish++;
+    if (grow) p.grow = Math.min(B.growMax, p.grow + (p.kind === 'whale' ? B.growPerGulp : B.growPerMeal));
+    p.target = null;
+    p.state = 'wander';
+    p.cooldown = B.mealCooldownSec[p.kind] * rand(0.7, 1.3);
+  }
+
+  /** Кит пливе до найгустішої хмари планктону й ковтає її всю разом. */
+  /** Повертає висоту хмари, до якої пливе кит, або null. */
+  private whaleFeed(w: Fish, g: Geo): number | null {
+    const L = w.size(g);
+    const mx = w.mouthX(g);
+    const gulpR = L * B.whaleGulp.radiusK;
+    const inMouth: Fish[] = [];
+    this.grid.near(mx, w.y, gulpR, (o) => {
+      if (o.kind !== 'plankton' || !this.canEat(w, o)) return;
+      if ((o.x - mx) ** 2 + (o.y - w.y) ** 2 < gulpR * gulpR) inMouth.push(o);
+    });
+    if (inMouth.length >= B.whaleGulp.min && w.cooldown <= 0) {
+      // Уся хмара — одна здобич: кит росте один раз за ковток.
+      inMouth.forEach((o, i) => this.eat(w, o, g, i === 0));
+      w.mouth = 1;
+      this.whaleGulps++;
+      return null;
+    }
+    if (w.cooldown > 0) return null;
+    // Шукаємо попереду, де планктону більше, і злегка повертаємо туди по вертикалі.
+    const r = B.sense.whale * g.scale;
+    let sumY = 0;
+    let n = 0;
+    this.grid.near(mx + w.dir * r * 0.5, w.y, r * 0.6, (o) => {
+      if (o.kind !== 'plankton' || o.dismissed) return;
+      sumY += o.y;
+      n++;
+    });
+    if (n >= B.whaleGulp.min) {
+      w.state = 'chase';
+      return sumY / n;
+    }
+    w.state = 'wander';
+    return null;
+  }
+}

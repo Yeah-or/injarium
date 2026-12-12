@@ -52,6 +52,50 @@ export const CONFIG = {
   /** Кольори планктону-заглушки. */
   PLANKTON_COLORS: ['#9FE1CB', '#D6FFE8', '#FFE9A8', '#B9E6FF'],
 
+  /** Поведінка. Відстані задані в px при масштабі 1. */
+  BEHAVIOR: {
+    /** Розмір клітинки просторової сітки для пошуку сусідів. */
+    gridCell: 120,
+    /** Як швидко риба повертає до бажаної швидкості (1/с). */
+    turnRate: 2.2,
+    /** Хто кого їсть. Золоту рибку не їсть ніхто. */
+    diet: {
+      plankton: [],
+      fry: [],
+      fish: ['plankton', 'fry'],
+      ray: ['plankton', 'fry'],
+      shark: ['fry', 'fish', 'ray'],
+      whale: ['plankton'],
+    } as Record<Kind, Kind[]>,
+    /** Радіус, у якому хижак помічає здобич. */
+    sense: { plankton: 0, fry: 0, fish: 50, ray: 70, shark: 300, whale: 260 } as Record<Kind, number>,
+    /** У скільки разів хижак пришвидшується, коли женеться. */
+    chaseSpeed: { plankton: 1, fry: 1, fish: 1.35, ray: 1.5, shark: 2.6, whale: 2.8 } as Record<Kind, number>,
+    /** Скільки секунд хижак женеться, перш ніж здатися, і скільки відпочиває після. */
+    chaseMaxSec: 7,
+    chaseCooldownSec: 3,
+    /** Пауза після здобичі, перш ніж шукати нову. */
+    mealCooldownSec: { plankton: 0, fry: 0, fish: 5, ray: 6, shark: 7, whale: 2.5 } as Record<Kind, number>,
+    /** Ріст хижака після кожної здобичі та межа росту. */
+    growPerMeal: 0.06,
+    /** Кит росте повільніше: за кожен ковток хмари. */
+    growPerGulp: 0.02,
+    growMax: 1.5,
+    /** Як швидко зникає з'їдена риба, секунд. */
+    eatenFadeSec: 0.3,
+    /** Зграї мальків. */
+    school: { radius: 70, align: 1.2, cohesion: 0.9, separation: 16, joinChance: 0.8, spawnSpread: 36 },
+    /** Втеча від хижаків: радіус і прискорення. */
+    flee: { radius: 120, speed: 1.9 },
+    /** Кит ковтає хмару планктону: мінімум цяток у роті й радіус ковтка (частка довжини кита). */
+    whaleGulp: { min: 3, radiusK: 0.45 },
+    /** Частина планктону з'являється хмарками навколо кількох центрів, що дрейфують. */
+    planktonCloud: { joinChance: 0.65, spread: 45, count: 6, lifeSec: 25 },
+  },
+
+  /** Скільки секунд показувати банер про появу кита. */
+  WHALE_BANNER_SEC: 7,
+
   /** Ліміти на екрані. Акули й кити через ліміт не зникають. */
   LIMITS: { plankton: 350, others: 150 },
 
@@ -66,7 +110,7 @@ export const CONFIG = {
     /** Скільки транзакцій одразу показати під час старту. */
     warmup: 80,
     /** Ймовірність кожної категорії в демо-потоці. */
-    weights: { plankton: 0, fry: 0.55, fish: 0.33, ray: 0.08, shark: 0.03, whale: 0.006 } as Record<Kind, number>,
+    weights: { plankton: 0, fry: 0.55, fish: 0.33, ray: 0.08, shark: 0.02, whale: 0.004 } as Record<Kind, number>,
     /** Верхня межа суми для китів у демо. */
     maxUsd: 8_000_000,
     tokens: ['INJ', 'USDT', 'USDC', 'WETH', 'ATOM', 'TIA'],
