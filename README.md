@@ -1,6 +1,6 @@
-# Injective Ocean
+# Injarium
 
-Живий ончейн-океан мережі Injective. Сайт: https://yeah-or.github.io/injective-ocean/
+Живий ончейн-океан мережі Injective. Сайт: https://yeah-or.github.io/injarium/
 
 ```bash
 npm install

@@ -29,7 +29,7 @@ function draw(): void {
   ctx.fillStyle = '#fff';
   ctx.font = '600 20px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('Injective Ocean', w / 2, skyH + 60);
+  ctx.fillText('Injarium', w / 2, skyH + 60);
 }
 
 window.addEventListener('resize', draw);
