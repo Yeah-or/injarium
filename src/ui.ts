@@ -2,11 +2,12 @@
 // Увесь текст ставимо через textContent: дані з мережі ніколи не потрапляють у HTML.
 import { CONFIG } from './config';
 import type { Tx } from './types';
+import { LOCALES, lang, onLangChange, t } from './i18n';
 
 export function formatUsd(v: number): string {
   if (v >= 1e6) return `$${(v / 1e6).toFixed(2)}M`;
   if (v >= 1e3) return `$${(v / 1e3).toFixed(1)}k`;
-  if (v >= 1) return `$${v.toFixed(0)}`;
+  if (v >= 1) return `$${Math.floor(v)}`;
   return `$${v.toFixed(2)}`;
 }
 
@@ -19,18 +20,28 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Підпис посилання: для угоди на біржі — блок, для транзакції — скорочений хеш. */
-function linkLabel(tx: Tx): string {
-  const block = tx.link?.match(/\/block\/(\d+)/)?.[1];
-  return block ? `Блок ${block}` : shortHash(tx.hash);
+/** Назва платформи поточною мовою. */
+export function srcLabel(tx: Tx): string {
+  return tx.source in CONFIG.SOURCES && tx.source !== 'other' ? CONFIG.SOURCES[tx.source].label : t('src.other');
 }
 
-function shortHash(h: string): string {
+/** Підпис посилання: для угоди на біржі — блок, для транзакції — скорочений хеш. */
+export function linkLabel(tx: Tx): string {
+  const block = tx.link?.match(/\/block\/(\d+)/)?.[1];
+  return block ? t('block', { n: block }) : shortHash(tx.hash);
+}
+
+/** Повний підпис посилання: «Угода спот · Блок N» або «Транзакція abc…». */
+export function linkTitle(tx: Tx): string {
+  return tx.link ? `${cap(t(tx.what ?? 'what.trade'))} · ${linkLabel(tx)}` : t('catch.tx', { hash: shortHash(tx.hash) });
+}
+
+export function shortHash(h: string): string {
   const x = h.replace(/^0x/i, '');
   return `${x.slice(0, 6)}…${x.slice(-4)}`;
 }
 
-function explorerUrl(tx: Tx): string | null {
+export function explorerUrl(tx: Tx): string | null {
   if (tx.demo) return null;
   if (tx.link) return tx.link;
   return CONFIG.EXPLORER_TX_URL.replace('{hash}', encodeURIComponent(tx.hash.replace(/^0x/i, '')));
@@ -40,13 +51,13 @@ function explorerUrl(tx: Tx): string | null {
 function beautyShort(tx: Tx): string {
   const b = tx.beauty;
   if (!b) return `${formatUsd(tx.usd)} ${tx.token}`;
-  if (b.where === 'sum') return `сума ${b.text} ${tx.token}`;
-  return `хеш …${b.text.slice(b.start, b.end)}…`;
+  if (b.where === 'sum') return t('share.sum', { x: `${b.text} ${tx.token}` });
+  return t('share.hash', { x: b.text.slice(b.start, b.end) });
 }
 
 function shareUrl(tx: Tx, escape = false): string {
-  const what = escape ? 'Акула на ' + formatUsd(tx.usd) + ' ' + tx.token + ' стягнула Pip у воду в Injarium 🦈💦' : `Pip спіймав золоту рибку в Injarium 🐟✨ ${beautyShort(tx)}`;
-  const text = tx.demo ? `${what} (демо)` : `${what} on @injective`;
+  const what = escape ? t('share.escape', { sum: `${formatUsd(tx.usd)} ${tx.token}` }) : t('share.gold', { b: beautyShort(tx) });
+  const text = tx.demo ? `${what} ${t('share.demo')}` : `${what} on @injective`;
   const u = new URL('https://x.com/intent/post');
   u.searchParams.set('text', text);
   u.searchParams.set('url', explorerUrl(tx) ?? CONFIG.SITE_URL);
@@ -54,7 +65,7 @@ function shareUrl(tx: Tx, escape = false): string {
 }
 
 function time(ms: number): string {
-  return new Date(ms).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+  return new Date(ms).toLocaleTimeString(LOCALES[lang], { hour: '2-digit', minute: '2-digit' });
 }
 
 export interface CatchUi {
@@ -84,7 +95,7 @@ function sourceDot(tx: Tx): HTMLElement {
   const src = CONFIG.SOURCES[tx.source] ?? CONFIG.SOURCES.other;
   const d = el('span', 'src-dot');
   d.style.background = src.color;
-  d.title = src.label;
+  d.title = srcLabel(tx);
   return d;
 }
 
@@ -93,16 +104,16 @@ function initLegend(): void {
   const box = document.getElementById('legend');
   if (!box) return;
   box.textContent = '';
-  for (const s of Object.values(CONFIG.SOURCES)) {
+  for (const [k, s] of Object.entries(CONFIG.SOURCES)) {
     const item = el('span', 'item');
     const d = el('span', 'src-dot');
     d.style.background = s.color;
-    item.append(d, s.label);
+    item.append(d, k === 'other' ? t('src.other') : s.label);
     box.append(item);
   }
   const g = el('span', 'item');
   const d = el('span', 'src-dot gold');
-  g.append(d, 'гарне число');
+  g.append(d, t('legend.gold'));
   box.append(g);
 }
 
@@ -114,9 +125,22 @@ export function initCatchUi(): CatchUi {
   const list = document.getElementById('catch-list')!;
   const odds = document.getElementById('catch-odds')!;
   const empty = document.getElementById('catch-empty')!;
-  empty.textContent = 'Pip закинув вудку й чекає, хто клюне…';
   let timer = 0;
-  initLegend();
+  let demoRules = false;
+  /** Історія журналу, щоб перемалювати її іншою мовою. */
+  const rows: { tx: Tx; kind: 'gold' | 'fish' | 'escape' }[] = [];
+  const texts = () => {
+    empty.textContent = t('log.empty');
+    odds.textContent = `${t('log.rules')}${demoRules ? ` · ${t('demo')}` : ''}`;
+    initLegend();
+  };
+  texts();
+  onLangChange(() => {
+    texts();
+    hide();
+    list.textContent = '';
+    for (const r of rows) renderRow(r.tx, r.kind);
+  });
 
   toggle.addEventListener('click', () => {
     const open = log.classList.toggle('open');
@@ -135,35 +159,35 @@ export function initCatchUi(): CatchUi {
     banner.classList.toggle('escape', escape);
     const close = el('button', 'close', '×');
     close.type = 'button';
-    close.setAttribute('aria-label', 'Закрити');
+    close.setAttribute('aria-label', t('close'));
     close.addEventListener('click', hide);
-    const title = el('strong', 'title', escape ? 'Акула стягнула Pip у воду!' : 'Pip спіймав золоту рибку!');
+    const title = el('strong', 'title', t(escape ? 'catch.escape' : 'catch.title'));
     const b = !escape ? tx.beauty : null;
-    const src = CONFIG.SOURCES[tx.source] ?? CONFIG.SOURCES.other;
     const sum = el('div', 'sum');
     if (b?.where === 'sum') {
       const cents = String(Math.round((tx.usd % 1) * 100) % 100).padStart(2, '0');
       sum.append(beautyLine(b), el('span', 'cents', `.${cents}`), ` ${tx.token}`);
     } else sum.textContent = `${formatUsd(tx.usd)} ${tx.token}`;
     const from = el('div', 'from');
-    from.append(sourceDot(tx), `${src.label} · від ${tx.from}`);
+    from.append(sourceDot(tx), t('catch.from', { src: srcLabel(tx), from: tx.from }));
     const extra: HTMLElement[] = [];
     if (b) {
-      extra.push(el('div', 'why', b.where === 'sum' ? `Гарна сума: ${b.why}` : `Гарний хеш: ${b.why}`));
+      const why = t(b.why, { n: b.n ?? '' });
+      extra.push(el('div', 'why', t(b.where === 'sum' ? 'catch.whySum' : 'catch.whyHash', { why })));
       if (b.where === 'hash') extra.push(beautyLine(b));
     }
     const actions = el('div', 'actions');
     const url = explorerUrl(tx);
     if (url) {
-      const a = el('a', 'btn ghost', tx.link ? `${cap(tx.what ?? 'угода')} · ${linkLabel(tx)}` : `Транзакція ${shortHash(tx.hash)}`);
+      const a = el('a', 'btn ghost', linkTitle(tx));
       a.href = url;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
       actions.append(a);
     } else {
-      actions.append(el('span', 'note', 'демо-транзакція'));
+      actions.append(el('span', 'note', t('catch.demoTx')));
     }
-    const share = el('a', 'btn x', 'Поділитися в X');
+    const share = el('a', 'btn x', t('catch.share'));
     share.href = shareUrl(tx, escape);
     share.target = '_blank';
     share.rel = 'noopener noreferrer';
@@ -175,10 +199,16 @@ export function initCatchUi(): CatchUi {
   }
 
   function addRow(tx: Tx, kind: 'gold' | 'fish' | 'escape'): void {
+    rows.push({ tx, kind });
+    if (rows.length > CONFIG.GOLDEN.logSize) rows.shift();
+    renderRow(tx, kind);
+  }
+
+  function renderRow(tx: Tx, kind: 'gold' | 'fish' | 'escape'): void {
     empty.hidden = true;
     const li = el('li', kind);
     li.append(sourceDot(tx), el('span', 'time', time(tx.time)));
-    const label = kind === 'escape' ? '🦈 втекла ' : kind === 'gold' ? '★ ' : '';
+    const label = kind === 'escape' ? `🦈 ${t('log.escaped')} ` : kind === 'gold' ? '★ ' : '';
     li.append(el('span', 'sum', `${label}${formatUsd(tx.usd)} ${tx.token}`));
     const url = explorerUrl(tx);
     if (url) {
@@ -188,7 +218,7 @@ export function initCatchUi(): CatchUi {
       a.rel = 'noopener noreferrer';
       li.append(a);
     } else {
-      li.append(el('span', 'hash', 'демо'));
+      li.append(el('span', 'hash', t('demo')));
     }
     list.prepend(li);
     while (list.children.length > CONFIG.GOLDEN.logSize) list.lastElementChild!.remove();
@@ -208,7 +238,8 @@ export function initCatchUi(): CatchUi {
       toggle.classList.add('bump');
     },
     setRules(demo) {
-      odds.textContent = `Золота рибка — гарна сума (777, 5555, 1234, 10000…) або гарний хеш (777777, abcdef…)${demo ? ' · демо' : ''}`;
+      demoRules = demo;
+      texts();
     },
   };
 }

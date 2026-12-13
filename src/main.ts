@@ -10,6 +10,8 @@ import { Megalodon } from './megalodon';
 import { drawBoat, drawLand, drawLineAndHook, drawPipFree, drawSky, drawWater, makeGeo, type BoatPoints, type Geo } from './scene';
 import { loadSprites } from './sprites';
 import { formatUsd, initCatchUi } from './ui';
+import { initLangSwitch, onLangChange, t as tr } from './i18n';
+import { initTooltip } from './tooltip';
 
 const params = new URLSearchParams(location.search);
 const showFps = params.has('fps');
@@ -29,7 +31,9 @@ loadSprites(['pip.png', 'pot.png', 'golden.png', ...KINDS.map((k) => k.sprite)])
 let geo: Geo = makeGeo(window.innerWidth, window.innerHeight);
 const ocean = new Ocean();
 const fisher = new Fisher(ocean);
+initLangSwitch();
 const ui = initCatchUi();
+const tooltip = initTooltip(canvas, ocean, () => geo);
 
 /** Поточний крок якості (CONFIG.QUALITY.steps): чіткість і кількість істот. */
 const Q = CONFIG.QUALITY;
@@ -91,13 +95,13 @@ function showBanner(title: string, tx: { usd: number; token: string; from: strin
   bannerTimer = window.setTimeout(() => whaleBanner.classList.remove('show'), CONFIG.WHALE_BANNER_SEC * 1000);
 }
 ocean.events.onWhale = (f) => {
-  if (!mega.active) showBanner('Кит у воді!', f.tx);
+  if (!mega.active) showBanner(tr('banner.whale'), f.tx);
 };
 
 // ---------- Мегалодон ----------
 
 const mega = new Megalodon();
-mega.onAppear = (tx) => showBanner('Мегалодон пропливає по дну!', tx, 'mega');
+mega.onAppear = (tx) => showBanner(tr('banner.mega'), tx, 'mega');
 
 // ---------- Золоті рибки ----------
 
@@ -132,12 +136,24 @@ function addTx(tx: Parameters<Ocean['add']>[0], g: Geo): void {
 /** Звідки беремо транзакції: живий потік Injective або демо (?demo=1 чи коли API недоступний). */
 let stream: { tick(dt: number): Parameters<Ocean['add']>[0][] };
 
+/** Позначка «демо» / «наживо» поточною мовою. */
+let badgeMode: { live: boolean; why?: string } = { live: false };
+function renderBadge(): void {
+  demoBadge.hidden = false;
+  demoBadge.textContent = tr(badgeMode.live ? 'badge.live' : 'badge.demo');
+  demoBadge.className = badgeMode.live ? 'badge live' : 'badge';
+  demoBadge.title = badgeMode.live
+    ? tr('badge.liveTitle')
+    : badgeMode.why
+      ? tr('badge.demoFail', { why: badgeMode.why })
+      : tr('badge.demoTitle');
+}
+onLangChange(renderBadge);
+
 function startDemo(why?: string): void {
   stream = new DemoStream(stress ? 4 : 1, goldEvery);
-  demoBadge.hidden = false;
-  demoBadge.textContent = 'демо';
-  demoBadge.className = 'badge';
-  demoBadge.title = why ? `Injective API недоступний (${why}), показуємо симуляцію` : 'Симуляція (?demo=1)';
+  badgeMode = { live: false, why };
+  renderBadge();
   ui.setRules(true);
   // Під час старту показуємо всіх шість категорій, щоб океан не був порожнім. Золотих серед них немає.
   const warm = { silent: true };
@@ -152,10 +168,8 @@ if (params.has('demo') || stress) startDemo();
 else {
   // Поки вантажиться SDK Injective — порожній потік; якщо завантаження впаде, вмикаємо демо.
   stream = { tick: () => [] };
-  demoBadge.hidden = false;
-  demoBadge.textContent = 'наживо';
-  demoBadge.className = 'badge live';
-  demoBadge.title = 'Справжні транзакції Injective';
+  badgeMode = { live: true };
+  renderBadge();
   ui.setRules(false);
   import('./live')
     .then(({ LiveStream }) => {
@@ -260,6 +274,7 @@ function tick(dt: number): void {
   for (const f of front) if (f.caught) f.draw(ctx, g);
   if (fisher.boat.pipOut) drawPipFree(ctx, g, fisher.pipPos, fisher.pipRot, fisher.boat.mood, t, fisher.phase === 'swim');
 
+  tooltip.update(g);
   workMs += performance.now() - t0;
   if (showFps) {
     frames++;

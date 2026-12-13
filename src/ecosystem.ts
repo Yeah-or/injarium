@@ -60,6 +60,8 @@ export class Ocean {
   private grid = new Grid();
   /** Частка від CONFIG.LIMITS (знижується на слабких пристроях). */
   limitK = 1;
+  /** Найбільша зграя зараз (залежить від кількості риб). */
+  schoolMax: number = B.school.minSize;
   private active: Fish[] = [];
   /** Скільки риб (без планктону) з'їли хижаки за сесію. */
   eatenFish = 0;
@@ -110,7 +112,7 @@ export class Ocean {
     let near: ConstructorParameters<typeof Fish>[3];
     if (kind === 'fry' && Math.random() < B.school.joinChance) {
       const mate = this.randomAlive(RANK.fry);
-      if (mate) near = { x: mate.x, y: mate.y, dir: mate.cruiseDir, spread: B.school.spawnSpread * g.scale };
+      if (mate && this.schoolSize(mate, g) < this.schoolMax) near = { x: mate.x, y: mate.y, dir: mate.cruiseDir, spread: B.school.spawnSpread * g.scale };
     } else if (kind === 'plankton' && Math.random() < B.planktonCloud.joinChance) {
       const c = this.clouds[(Math.random() * this.clouds.length) | 0];
       if (c) near = { x: c.x * g.w, y: g.waterTop + c.y * g.waterH, spread: B.planktonCloud.spread * g.scale };
@@ -136,6 +138,19 @@ export class Ocean {
       if (!f.dismissed) return f;
     }
     return null;
+  }
+
+  /** Скільки мальків поруч із f (разом із ним) — розмір його зграї. */
+  private schoolSize(f: Fish, g: Geo): number {
+    const r = B.school.radius * g.scale;
+    let n = 0;
+    for (const o of this.buckets[RANK.fry]) {
+      if (o.dismissed) continue;
+      const dx = o.x - f.x;
+      const dy = o.y - f.y;
+      if (dx * dx + dy * dy <= r * r) n++;
+    }
+    return n;
   }
 
   /** Прибирає найстаріших дрібних, якщо перевищено ліміти. Акули й кити не зникають через ліміт. */
@@ -174,6 +189,9 @@ export class Ocean {
     let crowd = 0;
     for (let r = 1; r <= 3; r++) for (const f of this.buckets[r]) if (!f.dismissed) crowd++;
     this.frenzy = crowd > CONFIG.LIMITS.others * this.limitK * B.frenzy.at;
+    let fish = 0;
+    for (let r = 1; r < this.buckets.length; r++) fish += this.buckets[r].length;
+    this.schoolMax = Math.min(B.school.maxSize, B.school.minSize + Math.floor(fish / B.school.fishPerMember));
 
     for (const b of this.buckets) {
       for (const f of b) {
@@ -322,8 +340,10 @@ export class Ocean {
         }
       });
       if (n) {
-        dvx += (ax / n - f.vx) * B.school.align * 0.5 + (cx / n) * B.school.cohesion + sx * 2;
-        dvy += (ay / n - f.vy) * B.school.align * 0.5 + (cy / n) * B.school.cohesion + sy * 2;
+        // Зграя переповнена: не тягнемося до центру, а потроху відпливаємо від нього.
+        const coh = n + 1 > this.schoolMax ? -B.school.cohesion * 0.6 : B.school.cohesion;
+        dvx += (ax / n - f.vx) * B.school.align * 0.5 + (cx / n) * coh + sx * 2;
+        dvy += (ay / n - f.vy) * B.school.align * 0.5 + (cy / n) * coh + sy * 2;
         // Підхоплюємо напрямок зграї.
         if (Math.abs(ax) > n * cruise * 0.3) f.cruiseDir = ax > 0 ? 1 : -1;
         const sp = Math.hypot(dvx, dvy);

@@ -1,0 +1,317 @@
+// Мови сайту: українська, англійська, китайська, іспанська.
+// Мова береться з ?lang=, потім із вибору користувача (localStorage), потім із мови браузера.
+
+export const LANGS = ['uk', 'en', 'zh', 'es'] as const;
+export type Lang = (typeof LANGS)[number];
+
+/** Назва мови в перемикачі. */
+export const LANG_NAMES: Record<Lang, string> = { uk: 'УКР', en: 'EN', zh: '中文', es: 'ES' };
+/** Локаль для часу й чисел. */
+export const LOCALES: Record<Lang, string> = { uk: 'uk-UA', en: 'en-US', zh: 'zh-CN', es: 'es-ES' };
+
+const uk = {
+  lang: 'Мова',
+  'badge.demo': 'демо',
+  'badge.live': 'наживо',
+  'badge.demoTitle': 'Симуляція (?demo=1)',
+  'badge.demoFail': 'Injective API недоступний ({why}), показуємо симуляцію',
+  'badge.liveTitle': 'Справжні транзакції Injective',
+  'banner.whale': 'Кит у воді!',
+  'banner.mega': 'Мегалодон пропливає по дну!',
+  'legend.aria': 'Колір риби — платформа',
+  'legend.gold': 'гарне число',
+  'src.other': 'Інші',
+  'log.aria': 'Журнал уловів',
+  'log.toggle': 'Улов',
+  'log.empty': 'Pip закинув вудку й чекає, хто клюне…',
+  'log.rules': 'Золота рибка — гарна сума (777, 5555, 1234, 10000…) або гарний хеш (777777, abcdef…)',
+  'log.escaped': 'втекла',
+  demo: 'демо',
+  'catch.title': 'Pip спіймав золоту рибку!',
+  'catch.escape': 'Акула стягнула Pip у воду!',
+  close: 'Закрити',
+  'catch.whySum': 'Гарна сума: {why}',
+  'catch.whyHash': 'Гарний хеш: {why}',
+  'catch.from': '{src} · від {from}',
+  'catch.tx': 'Транзакція {hash}',
+  'catch.demoTx': 'демо-транзакція',
+  'catch.share': 'Поділитися в X',
+  block: 'Блок {n}',
+  'what.spot': 'угода спот',
+  'what.deriv': 'угода деривативу',
+  'what.trade': 'угода',
+  'share.gold': 'Pip спіймав золоту рибку в Injarium 🐟✨ {b}',
+  'share.escape': 'Акула на {sum} стягнула Pip у воду в Injarium 🦈💦',
+  'share.sum': 'сума {x}',
+  'share.hash': 'хеш …{x}…',
+  'share.demo': '(демо)',
+  'why.sumSame': 'усі цифри суми однакові',
+  'why.sumRound': 'кругла сума',
+  'why.sumRun': '{n} однакові цифри поспіль',
+  'why.sumStraight': 'цифри йдуть сходинкою',
+  'why.sumMirror': 'дзеркальна сума',
+  'why.sumPattern': 'візерунок, що повторюється',
+  'why.hashRun': '{n} однакових символів поспіль',
+  'why.hashStart': 'хеш починається з {n} однакових символів',
+  'why.hashEnd': 'хеш закінчується {n} однаковими символами',
+  'why.hashStraight': 'символи йдуть сходинкою',
+  'kind.plankton': 'Планктон',
+  'kind.fry': 'Мальок',
+  'kind.fish': 'Рибка',
+  'kind.ray': 'Скат',
+  'kind.shark': 'Акула',
+  'kind.whale': 'Кит',
+  'kind.golden': 'Золота рибка',
+  'tip.open': 'Відкрити в Explorer ↗',
+  'tip.demo': 'Демо-транзакція: посилання немає',
+  'tip.hint': 'Наведіть на рибку, щоб побачити транзакцію',
+};
+
+type Dict = Record<keyof typeof uk, string>;
+
+const en: Dict = {
+  lang: 'Language',
+  'badge.demo': 'demo',
+  'badge.live': 'live',
+  'badge.demoTitle': 'Simulation (?demo=1)',
+  'badge.demoFail': 'Injective API unavailable ({why}), showing a simulation',
+  'badge.liveTitle': 'Real Injective transactions',
+  'banner.whale': 'A whale in the water!',
+  'banner.mega': 'A megalodon is passing along the bottom!',
+  'legend.aria': 'Fish color shows the platform',
+  'legend.gold': 'pretty number',
+  'src.other': 'Others',
+  'log.aria': 'Catch log',
+  'log.toggle': 'Catch',
+  'log.empty': 'Pip has cast the line and is waiting for a bite…',
+  'log.rules': 'Golden fish: a pretty amount (777, 5555, 1234, 10000…) or a pretty hash (777777, abcdef…)',
+  'log.escaped': 'escaped',
+  demo: 'demo',
+  'catch.title': 'Pip caught a golden fish!',
+  'catch.escape': 'A shark pulled Pip into the water!',
+  close: 'Close',
+  'catch.whySum': 'Pretty amount: {why}',
+  'catch.whyHash': 'Pretty hash: {why}',
+  'catch.from': '{src} · from {from}',
+  'catch.tx': 'Transaction {hash}',
+  'catch.demoTx': 'demo transaction',
+  'catch.share': 'Share on X',
+  block: 'Block {n}',
+  'what.spot': 'spot trade',
+  'what.deriv': 'derivatives trade',
+  'what.trade': 'trade',
+  'share.gold': 'Pip caught a golden fish in Injarium 🐟✨ {b}',
+  'share.escape': 'A {sum} shark pulled Pip into the water in Injarium 🦈💦',
+  'share.sum': 'amount {x}',
+  'share.hash': 'hash …{x}…',
+  'share.demo': '(demo)',
+  'why.sumSame': 'all digits are the same',
+  'why.sumRound': 'a round amount',
+  'why.sumRun': '{n} identical digits in a row',
+  'why.sumStraight': 'digits form a staircase',
+  'why.sumMirror': 'a mirrored amount',
+  'why.sumPattern': 'a repeating pattern',
+  'why.hashRun': '{n} identical characters in a row',
+  'why.hashStart': 'the hash starts with {n} identical characters',
+  'why.hashEnd': 'the hash ends with {n} identical characters',
+  'why.hashStraight': 'characters form a staircase',
+  'kind.plankton': 'Plankton',
+  'kind.fry': 'Fry',
+  'kind.fish': 'Fish',
+  'kind.ray': 'Ray',
+  'kind.shark': 'Shark',
+  'kind.whale': 'Whale',
+  'kind.golden': 'Golden fish',
+  'tip.open': 'Open in Explorer ↗',
+  'tip.demo': 'Demo transaction: no link',
+  'tip.hint': 'Hover a fish to see its transaction',
+};
+
+const zh: Dict = {
+  lang: '语言',
+  'badge.demo': '演示',
+  'badge.live': '实时',
+  'badge.demoTitle': '模拟（?demo=1）',
+  'badge.demoFail': 'Injective API 不可用（{why}），正在显示模拟',
+  'badge.liveTitle': '真实的 Injective 交易',
+  'banner.whale': '鲸鱼出现了！',
+  'banner.mega': '巨齿鲨正从海底游过！',
+  'legend.aria': '鱼的颜色代表平台',
+  'legend.gold': '漂亮数字',
+  'src.other': '其他',
+  'log.aria': '渔获记录',
+  'log.toggle': '渔获',
+  'log.empty': 'Pip 已经抛竿，正在等鱼上钩……',
+  'log.rules': '金鱼：漂亮的金额（777、5555、1234、10000…）或漂亮的哈希（777777、abcdef…）',
+  'log.escaped': '逃走了',
+  demo: '演示',
+  'catch.title': 'Pip 钓到了一条金鱼！',
+  'catch.escape': '鲨鱼把 Pip 拖进了水里！',
+  close: '关闭',
+  'catch.whySum': '漂亮金额：{why}',
+  'catch.whyHash': '漂亮哈希：{why}',
+  'catch.from': '{src} · 来自 {from}',
+  'catch.tx': '交易 {hash}',
+  'catch.demoTx': '演示交易',
+  'catch.share': '分享到 X',
+  block: '区块 {n}',
+  'what.spot': '现货成交',
+  'what.deriv': '衍生品成交',
+  'what.trade': '成交',
+  'share.gold': 'Pip 在 Injarium 钓到了一条金鱼 🐟✨ {b}',
+  'share.escape': '一条 {sum} 的鲨鱼在 Injarium 把 Pip 拖进了水里 🦈💦',
+  'share.sum': '金额 {x}',
+  'share.hash': '哈希 …{x}…',
+  'share.demo': '（演示）',
+  'why.sumSame': '所有数字都相同',
+  'why.sumRound': '整数金额',
+  'why.sumRun': '连续 {n} 个相同数字',
+  'why.sumStraight': '数字依次递增或递减',
+  'why.sumMirror': '回文金额',
+  'why.sumPattern': '重复的图案',
+  'why.hashRun': '连续 {n} 个相同字符',
+  'why.hashStart': '哈希以 {n} 个相同字符开头',
+  'why.hashEnd': '哈希以 {n} 个相同字符结尾',
+  'why.hashStraight': '字符依次递增或递减',
+  'kind.plankton': '浮游生物',
+  'kind.fry': '鱼苗',
+  'kind.fish': '小鱼',
+  'kind.ray': '鳐鱼',
+  'kind.shark': '鲨鱼',
+  'kind.whale': '鲸鱼',
+  'kind.golden': '金鱼',
+  'tip.open': '在浏览器中查看 ↗',
+  'tip.demo': '演示交易：没有链接',
+  'tip.hint': '把鼠标移到鱼上查看交易',
+};
+
+const es: Dict = {
+  lang: 'Idioma',
+  'badge.demo': 'demo',
+  'badge.live': 'en vivo',
+  'badge.demoTitle': 'Simulación (?demo=1)',
+  'badge.demoFail': 'La API de Injective no está disponible ({why}), mostramos una simulación',
+  'badge.liveTitle': 'Transacciones reales de Injective',
+  'banner.whale': '¡Una ballena en el agua!',
+  'banner.mega': '¡Un megalodón pasa por el fondo!',
+  'legend.aria': 'El color del pez indica la plataforma',
+  'legend.gold': 'número bonito',
+  'src.other': 'Otros',
+  'log.aria': 'Registro de capturas',
+  'log.toggle': 'Capturas',
+  'log.empty': 'Pip lanzó la caña y espera a que algo pique…',
+  'log.rules': 'Pez dorado: un monto bonito (777, 5555, 1234, 10000…) o un hash bonito (777777, abcdef…)',
+  'log.escaped': 'escapó',
+  demo: 'demo',
+  'catch.title': '¡Pip atrapó un pez dorado!',
+  'catch.escape': '¡Un tiburón arrastró a Pip al agua!',
+  close: 'Cerrar',
+  'catch.whySum': 'Monto bonito: {why}',
+  'catch.whyHash': 'Hash bonito: {why}',
+  'catch.from': '{src} · de {from}',
+  'catch.tx': 'Transacción {hash}',
+  'catch.demoTx': 'transacción demo',
+  'catch.share': 'Compartir en X',
+  block: 'Bloque {n}',
+  'what.spot': 'operación spot',
+  'what.deriv': 'operación de derivados',
+  'what.trade': 'operación',
+  'share.gold': 'Pip atrapó un pez dorado en Injarium 🐟✨ {b}',
+  'share.escape': 'Un tiburón de {sum} arrastró a Pip al agua en Injarium 🦈💦',
+  'share.sum': 'monto {x}',
+  'share.hash': 'hash …{x}…',
+  'share.demo': '(demo)',
+  'why.sumSame': 'todos los dígitos son iguales',
+  'why.sumRound': 'un monto redondo',
+  'why.sumRun': '{n} dígitos iguales seguidos',
+  'why.sumStraight': 'los dígitos forman una escalera',
+  'why.sumMirror': 'un monto capicúa',
+  'why.sumPattern': 'un patrón que se repite',
+  'why.hashRun': '{n} caracteres iguales seguidos',
+  'why.hashStart': 'el hash empieza con {n} caracteres iguales',
+  'why.hashEnd': 'el hash termina con {n} caracteres iguales',
+  'why.hashStraight': 'los caracteres forman una escalera',
+  'kind.plankton': 'Plancton',
+  'kind.fry': 'Alevín',
+  'kind.fish': 'Pez',
+  'kind.ray': 'Raya',
+  'kind.shark': 'Tiburón',
+  'kind.whale': 'Ballena',
+  'kind.golden': 'Pez dorado',
+  'tip.open': 'Abrir en Explorer ↗',
+  'tip.demo': 'Transacción demo: sin enlace',
+  'tip.hint': 'Pasa el cursor sobre un pez para ver su transacción',
+};
+
+const DICTS: Record<Lang, Dict> = { uk, en, zh, es };
+export type Key = keyof Dict;
+
+function detect(): Lang {
+  const isLang = (v: unknown): v is Lang => LANGS.includes(v as Lang);
+  const q = new URLSearchParams(location.search).get('lang');
+  if (isLang(q)) return q;
+  try {
+    const saved = localStorage.getItem('injarium.lang');
+    if (isLang(saved)) return saved;
+  } catch {
+    /* приватний режим */
+  }
+  for (const l of navigator.languages ?? [navigator.language]) {
+    const base = l.toLowerCase().split('-')[0];
+    if (isLang(base)) return base;
+  }
+  return 'en';
+}
+
+export let lang: Lang = detect();
+const listeners: (() => void)[] = [];
+
+/** Переклад за ключем; {name} у тексті замінюються значеннями з vars. */
+export function t(key: Key, vars?: Record<string, string | number>): string {
+  let s = DICTS[lang][key] ?? uk[key];
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  return s;
+}
+
+export function setLang(l: Lang): void {
+  if (l === lang) return;
+  lang = l;
+  try {
+    localStorage.setItem('injarium.lang', l);
+  } catch {
+    /* приватний режим */
+  }
+  applyStatic();
+  for (const f of listeners) f();
+}
+
+export function onLangChange(f: () => void): void {
+  listeners.push(f);
+}
+
+/** Тексти з index.html (атрибут data-i18n / data-i18n-aria). */
+export function applyStatic(): void {
+  document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll<HTMLElement>('[data-i18n]')) e.textContent = t(e.dataset.i18n as Key);
+  for (const e of document.querySelectorAll<HTMLElement>('[data-i18n-aria]')) e.setAttribute('aria-label', t(e.dataset.i18nAria as Key));
+}
+
+/** Перемикач мови в HUD. */
+export function initLangSwitch(): void {
+  const sel = document.getElementById('lang') as HTMLSelectElement | null;
+  if (!sel) return;
+  for (const l of LANGS) {
+    const o = document.createElement('option');
+    o.value = l;
+    o.textContent = LANG_NAMES[l];
+    sel.append(o);
+  }
+  sel.value = lang;
+  sel.addEventListener('change', () => setLang(sel.value as Lang));
+  onLangChange(() => {
+    sel.value = lang;
+    sel.setAttribute('aria-label', t('lang'));
+  });
+  sel.setAttribute('aria-label', t('lang'));
+  applyStatic();
+}

@@ -12,20 +12,22 @@
     <div id="hud">
       <span class="title">Injarium</span>
       <span id="demo-badge" class="badge" hidden>демо</span>
+      <select id="lang" class="lang"></select>
       <span id="fps" class="fps" hidden></span>
     </div>
     <div id="catch-banner" role="status" aria-live="polite"></div>
     <div id="whale-banner" role="status" aria-live="polite"></div>
-    <div id="legend" aria-label="Колір риби — платформа"></div>
-    <aside id="catch-log" aria-label="Журнал уловів">
+    <div id="legend" data-i18n-aria="legend.aria"></div>
+    <div id="fish-tip" role="tooltip" hidden></div>
+    <aside id="catch-log" data-i18n-aria="log.aria">
       <button id="catch-toggle" type="button" aria-expanded="false" aria-controls="catch-body">
         <span class="fishicon" aria-hidden="true"></span>
-        <span>Улов</span>
+        <span data-i18n="log.toggle">Улов</span>
         <span id="catch-count" class="count">0</span>
       </button>
       <div id="catch-body">
         <p id="catch-odds" class="odds"></p>
-        <p id="catch-empty" class="empty">Pip закинув вудку й чекає, хто клюне…</p>
+        <p id="catch-empty" class="empty"></p>
         <ol id="catch-list"></ol>
       </div>
     </aside>

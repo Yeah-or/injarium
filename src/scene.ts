@@ -586,18 +586,33 @@ export function drawPipFree(ctx: CanvasRenderingContext2D, g: Geo, p: Point, rot
     drawPip(ctx, pipH, s, t, mood, limbs);
   }
   ctx.restore();
-  const x0 = p.x - pipH;
-  const x1 = p.x + pipH;
   if (p.y + pipH * 0.6 < surfaceY(g, p.x, t)) return;
+  // Вода перед Pip — лише в межах його силуету, без прямокутника навколо.
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(rot);
+  ctx.beginPath();
+  ctx.ellipse(0, pipH * 0.05, pipH * 0.42, pipH * 0.62, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -pipH * 0.6, pipH * 0.55, pipH * 0.3, 0, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.rotate(-rot);
+  ctx.translate(-p.x, -p.y);
+  waterFront(ctx, g, t, p.x - pipH, p.x + pipH, p.y + pipH);
+  ctx.restore();
+}
+
+/** Напівпрозора вода від поверхні до bottom між x0 і x1 (викликається всередині clip). */
+function waterFront(ctx: CanvasRenderingContext2D, g: Geo, t: number, x0: number, x1: number, bottom: number): void {
   const step = 4;
   ctx.beginPath();
   ctx.moveTo(x0, surfaceY(g, x0, t));
   for (let xx = x0 + step; xx <= x1; xx += step) ctx.lineTo(xx, surfaceY(g, xx, t));
-  ctx.lineTo(x1, p.y + pipH);
-  ctx.lineTo(x0, p.y + pipH);
+  ctx.lineTo(x1, bottom);
+  ctx.lineTo(x0, bottom);
   ctx.closePath();
   ctx.fillStyle = C.waterFront;
   ctx.fill();
+  // Лінія поверхні на силуеті, як і на воді навколо.
   ctx.beginPath();
   ctx.moveTo(x0, surfaceY(g, x0, t));
   for (let xx = x0 + step; xx <= x1; xx += step) ctx.lineTo(xx, surfaceY(g, xx, t));
@@ -763,21 +778,24 @@ export function drawBoat(ctx: CanvasRenderingContext2D, g: Geo, t: number, st: B
   const hy = top;
   const hold = { x: x + hx * cos - hy * sin, y: y + hx * sin + hy * cos };
   const pip = { x: x + pipX * cos - pipY * sin, y: y + pipX * sin + pipY * cos };
-  ctx.restore();
 
   // Вода перед вазоном: підводна частина видна крізь напівпрозору воду.
-  const x0 = x - rimW * 0.62;
-  const x1 = x + rimW * 0.62;
-  const step = 4;
+  // Тонуємо лише сам вазон (обрізка по силуету), щоб риби поруч не опинялися «за склом».
+  ctx.save();
   ctx.beginPath();
-  ctx.moveTo(x0, surfaceY(g, x0, t));
-  for (let xx = x0 + step; xx <= x1; xx += step) ctx.lineTo(xx, surfaceY(g, xx, t));
-  ctx.lineTo(x1, surfaceY(g, x1, t));
-  ctx.lineTo(x1, y + bot + potH * 0.2);
-  ctx.lineTo(x0, y + bot + potH * 0.2);
+  const bodyTop = top + rimH * 0.85;
+  ctx.moveTo(-potW / 2 - 1, bodyTop);
+  ctx.lineTo(potW / 2 + 1, bodyTop);
+  ctx.lineTo(botW / 2 + 1, bot + 1);
+  ctx.lineTo(-botW / 2 - 1, bot + 1);
   ctx.closePath();
-  ctx.fillStyle = C.waterFront;
-  ctx.fill();
+  ctx.rect(-rimW / 2 - 1, top - 1, rimW + 2, rimH + 2);
+  ctx.clip();
+  ctx.rotate(-tilt);
+  ctx.translate(-x, -y);
+  waterFront(ctx, g, t, x - rimW, x + rimW, y + bot + potH);
+  ctx.restore();
+  ctx.restore();
   return { tip, hold, pip };
 }
 

@@ -345,7 +345,7 @@ export class LiveStream {
       time: Number(t.executedAt) || Date.now(),
       source,
       link: /^\d+$/.test(block) ? CONFIG.EXPLORER_BLOCK_URL.replace('{block}', block) : undefined,
-      what: spot ? 'угода спот' : 'угода деривативу',
+      what: spot ? 'what.spot' : 'what.deriv',
       old,
     });
   }

@@ -206,7 +206,12 @@ export const CONFIG = {
     /** Як швидко зникає з'їдена риба, секунд. */
     eatenFadeSec: 0.3,
     /** Зграї мальків. */
-    school: { radius: 70, align: 1.2, cohesion: 0.9, separation: 16, joinChance: 0.8, spawnSpread: 36 },
+    /**
+     * Зграя мальків. Розмір зграї росте з кількістю риб в океані:
+     * size = minSize + (усіх риб, крім планктону) / fishPerMember, але не більше за maxSize.
+     * Коли зграя вже повна, новий малюк пливе сам, а зайві відпливають.
+     */
+    school: { radius: 80, align: 1.0, cohesion: 0.45, separation: 28, joinChance: 0.7, spawnSpread: 70, minSize: 3, maxSize: 14, fishPerMember: 10 },
     /** Втеча від хижаків: радіус і прискорення. */
     flee: { radius: 120, speed: 1.9 },
     /** Кит ковтає хмару планктону: мінімум цяток у роті й радіус ковтка (частка довжини кита). */

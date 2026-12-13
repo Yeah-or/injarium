@@ -1,5 +1,6 @@
 // Золота рибка — «гарна» транзакція: гарна сума або гарний хеш.
 // Правила прості й перевіряються очима: банер підсвічує саме те місце, яке зробило рибку золотою.
+import type { Key } from './i18n';
 import { CONFIG } from './config';
 
 export interface Beauty {
@@ -10,9 +11,12 @@ export interface Beauty {
   /** Підсвічена частина: [start, end). */
   start: number;
   end: number;
-  /** Чим саме гарна, людською мовою. */
-  why: string;
+  /** Чим саме гарна: ключ перекладу (src/i18n.ts, why.*) і число для нього. */
+  why: WhyKey;
+  n?: number;
 }
+
+export type WhyKey = Extract<Key, `why.${string}`>;
 
 const HEXORD = '0123456789abcdef';
 const B = CONFIG.BEAUTY;
@@ -62,16 +66,16 @@ function sumBeauty(usd: number): Beauty | null {
   const d = sumDigits(usd);
   const n = d.length;
   const text = `$${d}`;
-  const hit = (start: number, end: number, why: string): Beauty => ({ where: 'sum', text, start: start + 1, end: end + 1, why });
+  const hit = (start: number, end: number, why: WhyKey, n?: number): Beauty => ({ where: 'sum', text, start: start + 1, end: end + 1, why, n });
 
   const [ra, rl] = longestRun(d);
-  if (rl === n) return hit(0, n, 'усі цифри суми однакові');
-  if (n >= 4 && /^[1-9]0+$/.test(d)) return hit(0, n, 'кругла сума');
-  if (rl >= 4 && d[ra] !== '0') return hit(ra, ra + rl, `${rl} однакові цифри поспіль`);
+  if (rl === n) return hit(0, n, 'why.sumSame');
+  if (n >= 4 && /^[1-9]0+$/.test(d)) return hit(0, n, 'why.sumRound');
+  if (rl >= 4 && d[ra] !== '0') return hit(ra, ra + rl, 'why.sumRun', rl);
   const [sa, sl] = longestStraight(d, '0123456789');
-  if (sl >= 4) return hit(sa, sa + sl, 'цифри йдуть сходинкою');
-  if (n >= 5 && d === [...d].reverse().join('')) return hit(0, n, 'дзеркальна сума');
-  if (n >= 4 && n % 2 === 0 && d.slice(0, 2).repeat(n / 2) === d && d[0] !== d[1]) return hit(0, n, 'візерунок, що повторюється');
+  if (sl >= 4) return hit(sa, sa + sl, 'why.sumStraight');
+  if (n >= 5 && d === [...d].reverse().join('')) return hit(0, n, 'why.sumMirror');
+  if (n >= 4 && n % 2 === 0 && d.slice(0, 2).repeat(n / 2) === d && d[0] !== d[1]) return hit(0, n, 'why.sumPattern');
   return null;
 }
 
@@ -80,15 +84,15 @@ function hashBeauty(hash: string): Beauty | null {
   if (!/^[0-9a-f]{64}$/.test(h)) return null;
   // Порожній хеш (одні нулі, як в ордерів без хеша) — не краса, а заглушка.
   if (/^(.)\1{63}$/.test(h)) return null;
-  const hit = (start: number, end: number, why: string): Beauty => ({ where: 'hash', text: h, start, end, why });
+  const hit = (start: number, end: number, why: WhyKey, n?: number): Beauty => ({ where: 'hash', text: h, start, end, why, n });
 
   const [ra, rl] = longestRun(h);
-  if (rl >= B.hashRun) return hit(ra, ra + rl, `${rl} однакових символів поспіль`);
+  if (rl >= B.hashRun) return hit(ra, ra + rl, 'why.hashRun', rl);
   if (rl >= B.hashEdgeRun && (ra === 0 || ra + rl === h.length)) {
-    return hit(ra, ra + rl, ra === 0 ? `хеш починається з ${rl} однакових символів` : `хеш закінчується ${rl} однаковими символами`);
+    return hit(ra, ra + rl, ra === 0 ? 'why.hashStart' : 'why.hashEnd', rl);
   }
   const [sa, sl] = longestStraight(h, HEXORD);
-  if (sl >= B.hashStraight) return hit(sa, sa + sl, 'символи йдуть сходинкою');
+  if (sl >= B.hashStraight) return hit(sa, sa + sl, 'why.hashStraight');
   return null;
 }
 

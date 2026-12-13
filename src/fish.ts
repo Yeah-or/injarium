@@ -186,7 +186,7 @@ export class Fish {
   }
 
   /** Зсув по вертикалі для «живого» погойдування під час малювання. */
-  private bob(g: Geo): number {
+  bob(g: Geo): number {
     const amp = B.motion[this.kind].bob * (this.state === 'wander' ? 1 : 0.4);
     return Math.sin(this.age * 1.1 + this.phase) * amp * g.scale;
   }
