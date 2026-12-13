@@ -97,7 +97,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
 /* ---------- Журнал уловів ---------- */
 #catch-log {
   position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right));
-  width: 250px; font: 500 13px/1.3 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #EAF7EF;
+  width: 290px; font: 500 13px/1.3 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #EAF7EF;
 }
 #catch-toggle {
   margin-left: auto; display: flex; align-items: center; gap: 7px;
@@ -127,11 +127,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
 #catch-list li { display: grid; grid-template-columns: auto auto 1fr auto; gap: 8px; padding: 5px 0; border-top: 1px solid rgba(234,247,239,0.12); align-items: baseline; }
 #catch-list li:first-child { border-top: 0; }
 #catch-list .time { opacity: 0.6; font-size: 11px; font-variant-numeric: tabular-nums; }
-#catch-list .sum { font-weight: 700; color: #FFD66B; }
+#catch-list .sum { font-weight: 700; color: #FFD66B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#catch-list .time { white-space: nowrap; }
 #catch-list .hash { font-size: 11px; opacity: 0.75; color: #C0F0DA; }
 #catch-list a.hash:hover { opacity: 1; }
 @media (max-width: 600px) {
-  #catch-log { width: min(250px, calc(100vw - 24px)); }
+  #catch-log { width: min(290px, calc(100vw - 24px)); }
   #catch-banner.show ~ #whale-banner { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 170px); }
 }
 
