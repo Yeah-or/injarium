@@ -6,6 +6,7 @@ import type { Ocean } from './ecosystem';
 import type { Fish } from './fish';
 import { onLangChange, t } from './i18n';
 import type { Geo } from './scene';
+import { onTradeTxResolved, resolveTradeTx } from './tradeTx';
 import { explorerUrl, formatUsd, linkTitle, srcLabel } from './ui';
 
 export interface Tooltip {
@@ -90,6 +91,7 @@ export function initTooltip(canvas: HTMLCanvasElement, ocean: Ocean, geo: () => 
     window.clearTimeout(hideTimer);
     if (fish !== f) {
       fish = f;
+      resolveTradeTx(f.tx);
       render(f);
     }
     tip.hidden = false;
@@ -151,6 +153,9 @@ export function initTooltip(canvas: HTMLCanvasElement, ocean: Ocean, geo: () => 
     hideSoon();
   });
   onLangChange(() => {
+    if (fish) render(fish);
+  });
+  onTradeTxResolved(() => {
     if (fish) render(fish);
   });
 

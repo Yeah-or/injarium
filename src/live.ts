@@ -1,5 +1,6 @@
 // Живий потік Injective: транзакції й угоди з публічного Indexer API (gRPC-web, @injectivelabs/sdk-ts).
 // Рибами стають лише ті, що переміщують вартість: перекази, свопи, угоди спот і деривативів.
+import { resolveTradeTx } from './tradeTx';
 import {
   IndexerGrpcDerivativesApi,
   IndexerGrpcDerivativesStreamV2,
@@ -201,7 +202,11 @@ export class LiveStream {
     if (tx.usd < MIN_FISH) {
       if (this.planktonBudget < 1) return;
       this.planktonBudget -= 1;
-    } else this.count++;
+    } else {
+      this.count++;
+      // Для угоди одразу шукаємо транзакцію ордера, щоб посилання вело на неї.
+      if (!tx.old) resolveTradeTx(tx);
+    }
     this.queue.push(tx);
   }
 
@@ -346,6 +351,8 @@ export class LiveStream {
       source,
       link: /^\d+$/.test(block) ? CONFIG.EXPLORER_BLOCK_URL.replace('{block}', block) : undefined,
       what: spot ? 'what.spot' : 'what.deriv',
+      sub: sub.toLowerCase(),
+      block: Number(block) || undefined,
       old,
     });
   }

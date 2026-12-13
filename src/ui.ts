@@ -27,6 +27,7 @@ export function srcLabel(tx: Tx): string {
 
 /** Підпис посилання: для угоди на біржі — блок, для транзакції — скорочений хеш. */
 export function linkLabel(tx: Tx): string {
+  if (tx.txHash) return shortHash(tx.txHash);
   const block = tx.link?.match(/\/block\/(\d+)/)?.[1];
   return block ? t('block', { n: block }) : shortHash(tx.hash);
 }

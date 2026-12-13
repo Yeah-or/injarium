@@ -293,6 +293,8 @@ export const CONFIG = {
     /** Типи повідомлень, що переміщують вартість (усе інше — не риба). */
     valueMsgs: ['bank.v1beta1.MsgSend', 'MsgMultiSend', 'MsgTransfer', 'MsgSendToEth', 'MsgExecuteContract', 'MsgExecuteContractCompat', 'MsgEthereumTx'],
     /** Мітка CosmWasm-контракту за адресою (Injective Explorer API). */
+    /** Блок із транзакціями (щоб знайти транзакцію ордера, з якої вийшла угода на біржі). */
+    blockInfoUrl: 'https://sentry.explorer.grpc-web.injective.network/api/explorer/v1/blocks/{block}',
     contractInfoUrl: 'https://sentry.explorer.grpc-web.injective.network/api/explorer/v1/wasm/contracts/{addr}',
     /** Контракти Choice мають мітки «Choice CLMM Pool …», «Choice Farm …», «choice-pool-seeder-…». */
     choiceLabel: /^choice[\s-]/i,
