@@ -12,18 +12,17 @@ export const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 export type FishState = 'wander' | 'chase' | 'flee';
 
-/** Частота хвилі тіла (рад/с при звичайній швидкості): дрібні махають часто, кит — повільно. */
-const BEAT: Record<Kind, number> = { plankton: 0, fry: 15, fish: 10, ray: 3.2, shark: 4.6, whale: 1.6 };
+const B = CONFIG.BEHAVIOR;
 
-/** Ривки: як часто (раз на секунду), наскільки прискорюють і як швидко згасають. */
-const BURST: Record<Kind, { perSec: number; boost: number; decay: number }> = {
-  plankton: { perSec: 0, boost: 0, decay: 1 },
-  fry: { perSec: 0.12, boost: 1.4, decay: 1.8 },
-  fish: { perSec: 0.1, boost: 1.1, decay: 1.4 },
-  ray: { perSec: 0.04, boost: 0.6, decay: 0.8 },
-  shark: { perSec: 0.03, boost: 0.7, decay: 0.9 },
-  whale: { perSec: 0, boost: 0, decay: 1 },
-};
+/** Бульбашка повітря (у координатах екрана). */
+interface Bubble {
+  x: number;
+  y: number;
+  r: number;
+  age: number;
+  life: number;
+  wob: number;
+}
 
 export class Fish {
   readonly tx: Tx;
@@ -73,6 +72,10 @@ export class Fish {
   private pitch = 0;
   /** Ривок: короткочасне прискорення, яке згасає. */
   burst = 0;
+  /** 0 — ковзає, 1 — активно махає хвостом (цикл «змахи — ковзання»). */
+  glideK = 1;
+  private bubbles: Bubble[] = [];
+  private bubbleIn = rand(1, 5);
   private blinkIn = rand(1, 6);
   private blinkFor = 0;
 
@@ -108,7 +111,7 @@ export class Fish {
 
   /** Звичайна швидкість у px/с. */
   cruise(g: Geo): number {
-    return this.spec.speed * this.speedK * g.scale * (1 + this.burst * BURST[this.kind].boost);
+    return this.spec.speed * this.speedK * g.scale * (1 + this.burst * B.burst[this.kind].boost);
   }
 
   /** Плавно прибрати рибу (fade out) замість миттєвого зникнення. */
@@ -140,7 +143,7 @@ export class Fish {
 
   /** Зсув по вертикалі для «живого» погойдування під час малювання. */
   private bob(g: Geo): number {
-    const amp = this.kind === 'plankton' ? 3 : this.state === 'wander' && this.burst < 0.1 ? 4 + this.spec.size * 0.03 : 1.5;
+    const amp = B.motion[this.kind].bob * (this.state === 'wander' ? 1 : 0.4);
     return Math.sin(this.age * 1.1 + this.phase) * amp * g.scale;
   }
 
@@ -151,28 +154,101 @@ export class Fish {
     this.vy += (dvy - this.vy) * k;
   }
 
-  /** Оновлює хвилю тіла, розворот, нахил, ривки й кліпання. */
+  /** Оновлює хвилю тіла, розворот, нахил, ривки, бульбашки й кліпання. */
   private animate(dt: number, g: Geo): void {
-    const b = BURST[this.kind];
-    // Іноді риба робить ривок: різко пришвидшується й так само швидко заспокоюється.
+    const k = this.kind;
+    const m = B.motion[k];
+    const b = B.burst[k];
+    // Дрібні рибки іноді роблять ривок: різко пришвидшуються й так само швидко заспокоюються.
     if (this.state === 'wander' && this.burst <= 0.05 && Math.random() < b.perSec * dt) this.burst = rand(0.6, 1);
     this.burst = Math.max(0, this.burst - dt * b.decay);
 
+    // Цикл «кілька змахів — ковзання»: так плавають риби й скати, а не махають хвостом без зупинки.
+    if (m.glide > 0 && this.state === 'wander' && !this.golden) {
+      const cyc = 0.5 + 0.5 * Math.sin(this.age * m.glideHz * Math.PI * 2 + this.phase * 2.3);
+      const u = Math.max(0, Math.min(1, (cyc - m.glide + 0.15) / 0.3));
+      const want = u * u * (3 - 2 * u);
+      this.glideK += (want - this.glideK) * Math.min(1, dt * 3);
+    } else {
+      this.glideK += (1 - this.glideK) * Math.min(1, dt * 3);
+    }
+
     const speed = Math.hypot(this.vx, this.vy);
     const base = Math.max(1, this.spec.speed * g.scale);
-    const target = this.hooked ? 1.4 : Math.min(1.5, 0.22 + (speed / base) * 0.55 + this.burst * 0.5);
-    this.effort += (target - this.effort) * Math.min(1, dt * 4);
-    this.beat += dt * BEAT[this.kind] * (0.35 + this.effort);
+    const drive = 0.22 + (speed / base) * 0.55 + this.burst * 0.5;
+    const target = this.hooked ? 1.4 : Math.min(1.5, drive * (0.25 + 0.75 * this.glideK));
+    this.effort += (target - this.effort) * Math.min(1, dt * 3);
+    this.beat += dt * B.beat[k] * (0.35 + this.effort);
 
-    this.facing += (this.dir - this.facing) * Math.min(1, dt * 7);
-    const pitch = Math.max(-0.35, Math.min(0.35, this.vy / (Math.abs(this.vx) + 1)));
-    this.pitch += (pitch - this.pitch) * Math.min(1, dt * 5);
+    // Ширина риби залежить від того, наскільки вона пливе вбік: розвертаючись, вона повертається
+    // до нас носом і на мить стає вужчою. Так розворот виходить плавним, як у справжньої риби.
+    // Поки риба пливе в бік, куди дивиться, ширина = частка бокової швидкості; щойно починає
+    // гальмувати для розвороту, лишається вузькою, доки не переверне напрям.
+    const hx = Math.max(-1, Math.min(1, this.vx / (0.5 * base)));
+    const want = this.golden ? this.dir : Math.sign(hx) === this.dir && Math.abs(hx) > 0.16 ? hx : this.dir * 0.16;
+    this.facing += (want - this.facing) * Math.min(1, dt * B.faceRate[k]);
+    const pitch = Math.max(-0.45, Math.min(0.45, this.vy / (Math.abs(this.vx) + base * 0.25)));
+    this.pitch += (pitch - this.pitch) * Math.min(1, dt * B.pitchRate[k]);
+
+    // Кит час від часу видихає бульбашки з дихала; рибки — зрідка одну-дві.
+    const L = this.size(g);
+    if (k === 'whale' || k === 'fish') {
+      this.bubbleIn -= dt;
+      if (this.bubbleIn <= 0 && this.alpha() > 0.5) {
+        const whale = k === 'whale';
+        this.bubbleIn = whale ? rand(0.5, 1.5) * B.whaleBubbleSec : rand(6, 18);
+        const n = whale ? 3 + ((Math.random() * 4) | 0) : 1 + ((Math.random() * 2) | 0);
+        const fx = whale ? 0.18 : 0.48;
+        const fy = whale ? -0.2 : 0.02;
+        for (let i = 0; i < n; i++) {
+          this.bubbles.push({
+            x: this.x + this.faceScale() * fx * L + rand(-3, 3) * g.scale,
+            y: this.y + fy * L - i * 7 * g.scale,
+            r: (whale ? rand(2.5, 5.5) : rand(1.5, 2.8)) * g.scale,
+            age: -i * 0.12,
+            life: rand(2.5, 4),
+            wob: Math.random() * 6,
+          });
+        }
+      }
+    }
+    if (this.bubbles.length) {
+      for (const bb of this.bubbles) {
+        bb.age += dt;
+        if (bb.age > 0) {
+          bb.y -= (22 + bb.r * 4) * g.scale * dt;
+          bb.x += Math.sin(bb.age * 4 + bb.wob) * 10 * g.scale * dt;
+        }
+      }
+      this.bubbles = this.bubbles.filter((bb) => bb.age < bb.life && bb.y > g.waterTop + 4);
+    }
 
     if (this.blinkFor > 0) this.blinkFor -= dt;
     else if ((this.blinkIn -= dt) <= 0) {
       this.blinkFor = 0.13;
       this.blinkIn = rand(2.5, 7);
     }
+  }
+
+  /** Бульбашки малюються окремо, бо вони не прив'язані до риби. */
+  drawBubbles(ctx: CanvasRenderingContext2D): void {
+    if (!this.bubbles.length) return;
+    ctx.strokeStyle = CONFIG.colors.bubble;
+    ctx.lineWidth = 1.2;
+    for (const bb of this.bubbles) {
+      if (bb.age <= 0) continue;
+      const a = Math.min(1, bb.age * 3, (bb.life - bb.age) / 0.6);
+      ctx.globalAlpha = a * 0.9;
+      ctx.beginPath();
+      ctx.arc(bb.x, bb.y, bb.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = a * 0.7;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(bb.x - bb.r * 0.35, bb.y - bb.r * 0.35, bb.r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
 
   private anim(): Anim {
@@ -183,7 +259,7 @@ export class Fish {
   /** Дзеркалення під час розвороту: риба на мить стає «вузькою», а не перевертається миттєво. */
   private faceScale(): number {
     const f = this.facing;
-    return Math.abs(f) < 0.12 ? (f < 0 ? -0.12 : 0.12) : f;
+    return Math.abs(f) < 0.14 ? (f < 0 ? -0.14 : 0.14) : f;
   }
 
   integrate(dt: number, g: Geo): void {
@@ -305,6 +381,7 @@ export class Fish {
       drawSprite(ctx, img, size);
     } else drawCreature(ctx, this.spec, size, g.scale, this.anim());
     ctx.restore();
+    this.drawBubbles(ctx);
   }
 }
 
@@ -397,7 +474,8 @@ function bentPath(ctx: CanvasRenderingContext2D, L: number, bend: (x: number) =>
 
 function drawFishBody(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, a: Anim): void {
   const h = 0.31; // половина висоти тіла в частках довжини
-  const amp = spec.kind === 'fry' ? 0.22 : 0.17;
+  // Риба махає хвостом убік, тому збоку видно лише легку хвилю, а хвіст звужується й розширюється.
+  const amp = spec.kind === 'fry' ? 0.07 : 0.05;
   const bend = (x: number) => waveAt(x, a, amp);
   const P = bentPath(ctx, L, bend);
 
@@ -405,8 +483,9 @@ function drawFishBody(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, 
   const tx = -0.38;
   ctx.save();
   ctx.translate(tx * L, bend(tx) * L);
-  ctx.rotate(waveSlope(tx, a, amp) * 1.6 + Math.sin(a.beat - 1.6) * 0.12 * a.effort);
-  const spread = 1 + 0.12 * Math.sin(a.beat * 2);
+  ctx.rotate(waveSlope(tx, a, amp) * 1.6 + Math.sin(a.beat - 1.6) * 0.05 * a.effort);
+  ctx.scale(tailSweep(a), 1);
+  const spread = 1 + 0.06 * Math.sin(a.beat * 2);
   ctx.beginPath();
   ctx.moveTo(L * 0.03, 0);
   ctx.lineTo(-L * 0.28, -L * h * 0.85 * spread);
@@ -566,196 +645,361 @@ function drawRay(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale
   blush(ctx, L * 0.15, L * (0.1 + ly), L * 0.025);
 }
 
-function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, a: Anim): void {
-  const amp = 0.15;
-  const bend = (x: number) => waveAt(x, a, amp, 2.6);
-  const P = bentPath(ctx, L, bend);
+/**
+ * Хвіст риби чи акули б'є вбік (до нас і від нас), тому збоку він не гнеться вгору-вниз,
+ * а то звужується, то розширюється. Повертає горизонтальний масштаб хвостового плавця.
+ */
+function tailSweep(a: Anim, lag = 1.4): number {
+  return 0.45 + 0.55 * Math.abs(Math.cos(a.beat - lag));
+}
 
-  // Хвіст продовжує хвилю тіла.
-  const tx = -0.4;
+function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, a: Anim): void {
+  const C = CONFIG.colors;
+  // Тіло акули гнеться вбік, тому збоку видно лише ледь помітну хвилю.
+  const amp = 0.035;
+  const bend = (x: number) => waveAt(x, a, amp, 2.4);
+  const P = bentPath(ctx, L, bend);
+  const sweep = tailSweep(a, 1.5);
+  const fill = (color: string) => {
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+
+  // Хвостовий плавець: верхня лопать більша (як у справжніх акул).
+  const tx = -0.36;
   ctx.save();
   ctx.translate(tx * L, bend(tx) * L);
-  ctx.rotate(waveSlope(tx, a, amp, 2.6) * 1.8 + Math.sin(a.beat - 1.4) * 0.1 * a.effort);
+  ctx.rotate(waveSlope(tx, a, amp, 2.4) * 1.5 + Math.sin(a.beat - 1.5) * 0.05 * a.effort);
+  ctx.scale(sweep, 1);
   ctx.beginPath();
-  ctx.moveTo(L * 0.03, -L * 0.03);
-  ctx.lineTo(-L * 0.14, -L * 0.2);
-  ctx.quadraticCurveTo(-L * 0.1, -L * 0.02, -L * 0.1, L * 0.02);
-  ctx.lineTo(-L * 0.1, L * 0.13);
-  ctx.lineTo(L * 0.03, L * 0.03);
+  ctx.moveTo(L * 0.04, -L * 0.035);
+  ctx.quadraticCurveTo(-L * 0.08, -L * 0.1, -L * 0.24, -L * 0.27);
+  ctx.quadraticCurveTo(-L * 0.17, -L * 0.1, -L * 0.115, -L * 0.005);
+  ctx.quadraticCurveTo(-L * 0.17, L * 0.06, -L * 0.17, L * 0.15);
+  ctx.quadraticCurveTo(-L * 0.06, L * 0.07, L * 0.04, L * 0.03);
   ctx.closePath();
-  ctx.fillStyle = spec.color;
-  ctx.fill();
+  fill(spec.color);
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = C.sharkBack;
+  ctx.fillRect(-L * 0.3, -L * 0.3, L * 0.4, L * 0.22);
+  ctx.restore();
   stroke(ctx, L, scale);
   ctx.restore();
 
-  // Спинний плавець.
+  // Перший спинний плавець, відкинутий назад, і маленький другий.
   ctx.beginPath();
-  P.m(-0.06, -0.1);
-  P.q(-0.02, -0.24, -0.1, -0.28);
-  P.q(0.06, -0.2, 0.12, -0.11);
-  ctx.fillStyle = spec.color;
-  ctx.fill();
+  P.m(0.13, -0.135);
+  P.q(0.05, -0.2, -0.07, -0.34);
+  P.q(-0.05, -0.22, -0.08, -0.12);
+  ctx.closePath();
+  fill(C.sharkBack);
+  stroke(ctx, L, scale);
+  ctx.beginPath();
+  P.m(-0.2, -0.085);
+  P.q(-0.24, -0.11, -0.28, -0.15);
+  P.q(-0.27, -0.1, -0.28, -0.06);
+  ctx.closePath();
+  fill(C.sharkBack);
   stroke(ctx, L, scale);
 
-  // Тіло; пащека відкривається, коли акула женеться або щойно схопила здобич.
-  const jaw = Math.min(1, a.mouth) * 0.06;
+  // Черевний і анальний плавці (позаду, під тілом).
+  for (const [x0, len] of [[-0.08, 0.075], [-0.23, 0.05]]) {
+    ctx.beginPath();
+    P.m(x0, 0.06);
+    P.q(x0 - 0.03, 0.06 + len * 0.7, x0 - 0.085, 0.07 + len);
+    P.q(x0 - 0.075, 0.07 + len * 0.4, x0 - 0.1, 0.045);
+    ctx.closePath();
+    fill(spec.color);
+    stroke(ctx, L * 0.6, scale);
+  }
+
+  // Тіло: загострена морда, масивна голова, тонкий хвостовий стебел.
+  const jaw = Math.min(1, a.mouth) * 0.05;
   const body = () => {
     ctx.beginPath();
-    P.m(0.5, 0.01 - jaw * 0.3);
-    P.c(0.4, -0.15, -0.1, -0.15, -0.42, -0.03);
-    P.l(-0.42, 0.03);
-    P.c(-0.1, 0.14, 0.4, 0.13 + jaw, 0.47, 0.02 + jaw);
+    P.m(0.5, 0.015);
+    P.c(0.49, -0.05, 0.42, -0.12, 0.27, -0.135);
+    P.c(0.1, -0.155, -0.16, -0.12, -0.36, -0.035);
+    P.l(-0.36, 0.03);
+    P.c(-0.2, 0.08, 0.02, 0.125, 0.24, 0.115 + jaw * 0.4);
+    P.c(0.36, 0.11 + jaw, 0.45, 0.075 + jaw, 0.5, 0.015);
     ctx.closePath();
   };
   body();
-  ctx.fillStyle = spec.color;
-  ctx.fill();
+  fill(spec.color);
   ctx.save();
+  body();
   ctx.clip();
-  ctx.fillStyle = spec.accent;
+  // Темна спина з м'якою межею й білий живіт (контрзатінення, як у справжніх акул).
+  ctx.fillStyle = C.sharkBack;
   ctx.beginPath();
-  ctx.ellipse(L * 0.08, L * (0.12 + bend(0.08)), L * 0.48, L * 0.07, 0, 0, Math.PI * 2);
+  P.m(0.55, -0.02);
+  P.q(0.3, -0.06, 0.05, -0.055);
+  P.q(-0.2, -0.04, -0.42, -0.01);
+  P.l(-0.42, -0.3);
+  P.l(0.55, -0.3);
+  ctx.closePath();
   ctx.fill();
+  ctx.fillStyle = C.sharkBelly;
+  ctx.beginPath();
+  P.m(0.52, 0.035);
+  P.q(0.42, 0.03, 0.34, 0.05);
+  // Зубчаста межа живота — характерна деталь.
+  for (let i = 0; i < 6; i++) {
+    const x = 0.3 - i * 0.09;
+    P.q(x - 0.02, 0.035 + (i % 2) * 0.012, x - 0.045, 0.055 - i * 0.004);
+  }
+  P.l(-0.4, 0.2);
+  P.l(0.55, 0.2);
+  ctx.closePath();
+  ctx.fill();
+  // Відблиск на спині.
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = L * 0.014;
+  ctx.beginPath();
+  P.m(0.36, -0.1);
+  P.q(0.15, -0.13, -0.08, -0.1);
+  ctx.stroke();
   ctx.restore();
   body();
   stroke(ctx, L, scale);
 
-  // Грудний плавець ледь гребе.
+  // Зяброві щілини: п'ять дуг, ледь «дихають».
+  const gill = 0.005 * Math.sin(a.t * 3);
+  ctx.strokeStyle = C.sharkGill;
+  ctx.lineWidth = Math.max(1, L * 0.009);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 5; i++) {
+    const gx = 0.25 - i * 0.022;
+    ctx.beginPath();
+    P.m(gx, -0.045 + i * 0.002);
+    P.q(gx - 0.018 - gill, 0.0, gx - 0.004, 0.05 - i * 0.002);
+    ctx.stroke();
+  }
+
+  // Великий грудний плавець повільно гребе.
   ctx.save();
-  ctx.translate(L * 0.14, L * (0.06 + bend(0.14)));
-  ctx.rotate(Math.sin(a.t * 2.2) * 0.18);
+  ctx.translate(L * 0.17, L * (0.07 + bend(0.17)));
+  ctx.rotate(0.1 + Math.sin(a.t * 1.7) * 0.14);
+  const pec = () => {
+    ctx.beginPath();
+    ctx.moveTo(L * 0.02, 0);
+    ctx.quadraticCurveTo(-L * 0.06, L * 0.08, -L * 0.2, L * 0.17);
+    ctx.quadraticCurveTo(-L * 0.12, L * 0.06, -L * 0.1, -L * 0.005);
+    ctx.closePath();
+  };
+  pec();
+  fill(spec.color);
+  ctx.save();
+  pec();
+  ctx.clip();
+  ctx.fillStyle = C.sharkBack;
   ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(-L * 0.12, L * 0.14, -L * 0.18, L * 0.14);
-  ctx.quadraticCurveTo(-L * 0.1, L * 0.04, -L * 0.1, 0);
-  ctx.fillStyle = spec.color;
+  ctx.ellipse(-L * 0.12, L * 0.03, L * 0.12, L * 0.035, 0.6, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
+  pec();
   stroke(ctx, L, scale);
   ctx.restore();
 
-  // Зябра «дихають», око, зуби.
-  const gill = 0.004 * Math.sin(a.t * 3);
-  ctx.strokeStyle = '#5F6B78';
-  ctx.lineWidth = Math.max(1, L * 0.008);
-  for (const gx of [0.22, 0.25, 0.28]) {
-    ctx.beginPath();
-    P.m(gx, -0.03);
-    P.q(gx - 0.015 - gill, 0.01, gx, 0.05);
-    ctx.stroke();
-  }
+  // Ніздря, око з відблиском і бровою.
+  ctx.fillStyle = '#2E3640';
+  ctx.beginPath();
+  ctx.ellipse(L * 0.455, L * (-0.01 + bend(0.455)), L * 0.009, L * 0.005, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  const ex = 0.36;
+  const ey = -0.05 + bend(ex);
   if (a.blink) {
     ctx.beginPath();
-    P.m(0.36, -0.04);
-    P.l(0.4, -0.04);
+    ctx.moveTo(L * (ex - 0.025), L * ey);
+    ctx.lineTo(L * (ex + 0.025), L * ey);
     ctx.strokeStyle = '#111';
-    ctx.lineWidth = Math.max(1, L * 0.01);
+    ctx.lineWidth = Math.max(1.2, L * 0.012);
     ctx.stroke();
   } else {
-    eye(ctx, L * 0.38, L * (-0.04 + bend(0.38)), L * 0.022);
-  }
-  if (jaw > 0.01) {
+    ctx.fillStyle = '#fff';
     ctx.beginPath();
-    P.m(0.5, 0.01 - jaw * 0.3);
-    P.l(0.33, 0.06);
-    P.l(0.47, 0.02 + jaw);
+    ctx.arc(L * ex, L * ey, L * 0.03, 0, Math.PI * 2);
+    ctx.fill();
+    eye(ctx, L * (ex + 0.004), L * ey, L * 0.024);
+  }
+  blush(ctx, L * 0.3, L * (0.03 + bend(0.3)), L * 0.022);
+
+  // Паща: усмішка з рядом зубів; коли акула женеться — відкривається.
+  const my = (x: number) => 0.065 + (0.5 - x) * 0.06;
+  if (jaw > 0.008) {
+    ctx.beginPath();
+    P.m(0.48, 0.045);
+    P.q(0.4, 0.06 + jaw * 2, 0.31, my(0.31) + 0.005);
+    P.q(0.4, 0.06, 0.48, 0.045);
     ctx.closePath();
     ctx.fillStyle = '#3A1E24';
     ctx.fill();
   }
   ctx.beginPath();
-  P.m(0.34, 0.055);
-  for (let i = 1; i <= 4; i++) P.l(0.34 + i * 0.025, (i % 2 ? 0.075 : 0.055) + jaw * (i / 4));
+  P.m(0.48, 0.045);
+  P.q(0.4, 0.07, 0.31, my(0.31));
   ctx.strokeStyle = '#111';
-  ctx.lineWidth = Math.max(1, L * 0.01);
+  ctx.lineWidth = Math.max(1.2, L * 0.011);
   ctx.stroke();
+  ctx.fillStyle = '#fff';
+  for (let i = 0; i < 5; i++) {
+    const x = 0.455 - i * 0.03;
+    const y = 0.052 + i * 0.006;
+    ctx.beginPath();
+    P.m(x, y);
+    P.l(x - 0.012, y + 0.018 + jaw * 0.3);
+    P.l(x - 0.024, y + 0.002);
+    ctx.closePath();
+    ctx.fill();
+  }
 }
 
 function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, a: Anim): void {
-  // Кит рухає хвостом угору-вниз: тіло ледь гнеться по вертикалі.
-  const amp = 0.09;
-  const bend = (x: number) => waveAt(x, a, amp, 2.2);
+  const C = CONFIG.colors;
+  // Кит б'є хвостом угору-вниз: збоку добре видно, як тіло гнеться хвилею.
+  const amp = 0.08;
+  const bend = (x: number) => waveAt(x, a, amp, 2);
   const P = bentPath(ctx, L, bend);
   const mouth = a.mouth;
+  const fill = (color: string) => {
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
 
-  // Хвіст-плавник іде за хвилею.
-  const tx = -0.42;
+  // Хвостові лопаті з вирізом посередині; повертаються за хвилею.
+  const tx = -0.4;
+  const kick = waveSlope(tx, a, amp, 2) * 2.2 + Math.sin(a.beat - 1.3) * 0.15 * a.effort;
   ctx.save();
-  ctx.translate(tx * L, (bend(tx) - 0.02) * L);
-  ctx.rotate(-0.25 + waveSlope(tx, a, amp, 2.2) * 2 + Math.sin(a.beat - 1.2) * 0.12 * a.effort);
+  ctx.translate(tx * L, bend(tx) * L);
+  ctx.rotate(kick);
+  // Лопаті видно трохи згори: що сильніше змах, то ширші.
+  ctx.scale(1, 0.55 + 0.35 * Math.abs(Math.sin(a.beat - 1.3)));
   ctx.beginPath();
-  ctx.moveTo(L * 0.02, -L * 0.01);
-  ctx.quadraticCurveTo(-L * 0.06, -L * 0.04, -L * 0.14, -L * 0.12);
-  ctx.quadraticCurveTo(-L * 0.08, -L * 0.02, -L * 0.15, L * 0.06);
-  ctx.quadraticCurveTo(-L * 0.06, L * 0.03, L * 0.02, L * 0.04);
+  ctx.moveTo(L * 0.03, -L * 0.02);
+  ctx.bezierCurveTo(-L * 0.04, -L * 0.04, -L * 0.1, -L * 0.14, -L * 0.2, -L * 0.17);
+  ctx.quadraticCurveTo(-L * 0.17, -L * 0.07, -L * 0.13, -L * 0.005);
+  ctx.quadraticCurveTo(-L * 0.17, L * 0.07, -L * 0.2, L * 0.17);
+  ctx.bezierCurveTo(-L * 0.1, L * 0.14, -L * 0.04, L * 0.04, L * 0.03, L * 0.02);
   ctx.closePath();
-  ctx.fillStyle = spec.color;
-  ctx.fill();
+  fill(spec.color);
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = C.whaleBack;
+  ctx.fillRect(-L * 0.25, -L * 0.25, L * 0.3, L * 0.23);
+  ctx.restore();
   stroke(ctx, L * 1.4, scale);
   ctx.restore();
 
-  // Тіло трохи «дихає».
-  const breath = 1 + 0.015 * Math.sin(a.t * 1.3);
+  // Маленький спинний плавець.
+  ctx.beginPath();
+  P.m(-0.1, -0.15);
+  P.q(-0.17, -0.2, -0.24, -0.205);
+  P.q(-0.2, -0.16, -0.22, -0.12);
+  ctx.closePath();
+  fill(C.whaleBack);
+  stroke(ctx, L * 1.4, scale);
+
+  // Тіло: велика округла голова, що плавно звужується до хвоста. Ледь «дихає».
+  const breath = 1 + 0.018 * Math.sin(a.t * 1.1);
   const body = () => {
     ctx.beginPath();
-    P.m(0.5, 0);
-    P.c(0.5, -0.24 * breath, 0.1, -0.24 * breath, -0.2, -0.12);
-    P.q(-0.36, -0.06, -0.44, -0.02);
-    P.l(-0.42, 0.04);
-    P.q(-0.2, 0.16, 0.1, 0.17 * breath);
-    P.c(0.38, 0.17 * breath, 0.5, 0.1, 0.5, 0);
+    P.m(0.5, 0.01);
+    P.c(0.5, -0.12 * breath, 0.4, -0.2 * breath, 0.22, -0.2 * breath);
+    P.c(0.02, -0.2 * breath, -0.2, -0.14, -0.4, -0.04);
+    P.l(-0.41, 0.025);
+    P.c(-0.22, 0.1, 0.0, 0.185 * breath, 0.2, 0.185 * breath);
+    P.c(0.4, 0.185 * breath, 0.5, 0.11, 0.5, 0.01);
     ctx.closePath();
   };
   body();
-  ctx.fillStyle = spec.color;
-  ctx.fill();
+  fill(spec.color);
   ctx.save();
+  body();
   ctx.clip();
-  ctx.fillStyle = spec.accent;
+  // Темніша спина.
+  ctx.fillStyle = C.whaleBack;
   ctx.beginPath();
-  ctx.ellipse(L * 0.18, L * (0.17 + bend(0.18)), L * 0.34, L * 0.08, 0, 0, Math.PI * 2);
+  P.m(0.55, -0.07);
+  P.q(0.25, -0.1, -0.05, -0.07);
+  P.q(-0.25, -0.04, -0.45, -0.005);
+  P.l(-0.45, -0.3);
+  P.l(0.55, -0.3);
+  ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = '#8F9CCF';
+  // Світле горло й живіт із борозенками.
+  ctx.fillStyle = C.whaleBelly;
+  ctx.beginPath();
+  P.m(0.52, 0.05);
+  P.q(0.3, 0.085, 0.05, 0.1);
+  P.q(-0.15, 0.1, -0.3, 0.06);
+  P.l(-0.3, 0.3);
+  P.l(0.55, 0.3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = C.whaleGroove;
   ctx.lineWidth = Math.max(1, L * 0.006);
-  for (let i = 0; i < 4; i++) {
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const y0 = 0.085 + i * 0.016;
     ctx.beginPath();
-    P.m(0.42, 0.1 + i * 0.016);
-    P.l(-0.05, 0.13 + i * 0.012);
+    P.m(0.46 - i * 0.012, y0);
+    P.q(0.25, y0 + 0.02, 0.0 + i * 0.01, y0 + 0.012 - i * 0.004);
     ctx.stroke();
   }
+  // Цятки й «наросты» на голові та спині.
+  ctx.fillStyle = 'rgba(230, 236, 255, 0.55)';
+  for (const [sx, sy, r] of [[0.4, -0.1, 0.012], [0.44, -0.06, 0.009], [0.36, -0.14, 0.008], [0.06, -0.15, 0.01], [-0.06, -0.13, 0.007], [0.15, -0.17, 0.007]]) {
+    ctx.beginPath();
+    ctx.arc(L * sx, L * (sy + bend(sx)), L * r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Відблиск на спині.
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = L * 0.012;
+  ctx.beginPath();
+  P.m(0.38, -0.15);
+  P.q(0.22, -0.19, 0.02, -0.17);
+  ctx.stroke();
   ctx.restore();
   body();
   stroke(ctx, L * 1.4, scale);
 
-  // Плавник повільно гребе.
-  ctx.save();
-  ctx.translate(L * 0.2, L * (0.1 + bend(0.2)));
-  ctx.rotate(Math.sin(a.t * 1.4) * 0.22);
+  // Дихало.
+  ctx.fillStyle = '#1E2552';
   ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(-L * 0.08, L * 0.14, -L * 0.18, L * 0.15);
-  ctx.quadraticCurveTo(-L * 0.12, L * 0.04, -L * 0.1, 0);
-  ctx.fillStyle = spec.color;
+  ctx.ellipse(L * 0.18, L * (-0.193 + bend(0.18)), L * 0.016, L * 0.006, 0, 0, Math.PI * 2);
   ctx.fill();
-  stroke(ctx, L * 1.4, scale);
-  ctx.restore();
 
-  // Обличчя.
+  // Око з бровою, рум'янець.
+  const ex = 0.33;
+  const ey = 0.02 + bend(ex);
   if (a.blink) {
     ctx.beginPath();
-    P.m(0.34, -0.01);
-    P.l(0.385, -0.01);
+    ctx.moveTo(L * (ex - 0.02), L * ey);
+    ctx.quadraticCurveTo(L * ex, L * (ey + 0.012), L * (ex + 0.02), L * ey);
     ctx.strokeStyle = '#111';
-    ctx.lineWidth = Math.max(1.2, L * 0.009);
+    ctx.lineWidth = Math.max(1.2, L * 0.008);
     ctx.stroke();
   } else {
-    eye(ctx, L * 0.36, L * (-0.01 + bend(0.36)), L * 0.026);
+    eye(ctx, L * ex, L * ey, L * 0.024);
   }
-  blush(ctx, L * 0.32, L * (0.05 + bend(0.32)), L * 0.03);
+  ctx.beginPath();
+  ctx.moveTo(L * (ex - 0.028), L * (ey - 0.034));
+  ctx.quadraticCurveTo(L * ex, L * (ey - 0.046), L * (ex + 0.028), L * (ey - 0.032));
+  ctx.strokeStyle = 'rgba(17,17,17,0.55)';
+  ctx.lineWidth = Math.max(1, L * 0.006);
+  ctx.stroke();
+  blush(ctx, L * 0.29, L * (0.065 + bend(0.29)), L * 0.028);
+
+  // Довгий рот-усмішка; коли кит ковтає — широко відкривається.
   if (mouth > 0.05) {
     ctx.beginPath();
     P.m(0.5, 0.03);
-    P.q(0.42, 0.08 + 0.09 * mouth, 0.33, 0.075);
-    P.q(0.42, 0.07, 0.5, 0.03);
+    P.q(0.42, 0.09 + 0.1 * mouth, 0.25, 0.085);
+    P.q(0.4, 0.065, 0.5, 0.03);
+    ctx.closePath();
     ctx.fillStyle = '#2A1730';
     ctx.fill();
     ctx.strokeStyle = '#111';
@@ -763,9 +1007,40 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
     ctx.stroke();
   }
   ctx.beginPath();
-  P.m(0.48, 0.05);
-  P.q(0.42, 0.09, 0.36, 0.075);
+  P.m(0.495, 0.035);
+  P.q(0.4, 0.075, 0.26, 0.07);
+  P.q(0.235, 0.068, 0.225, 0.055);
   ctx.strokeStyle = '#111';
-  ctx.lineWidth = Math.max(1.2, L * 0.008);
+  ctx.lineWidth = Math.max(1.2, L * 0.009);
   ctx.stroke();
+
+  // Довгий грудний плавець (як у горбатого кита) зі світлим низом і горбиками; повільно гребе.
+  ctx.save();
+  ctx.translate(L * 0.18, L * (0.12 + bend(0.18)));
+  ctx.rotate(0.7 + Math.sin(a.t * 0.9) * 0.22);
+  const fin = () => {
+    ctx.beginPath();
+    ctx.moveTo(L * 0.03, -L * 0.01);
+    // Передній край з горбиками.
+    ctx.quadraticCurveTo(L * 0.0, L * 0.03, -L * 0.05, L * 0.05);
+    ctx.quadraticCurveTo(-L * 0.07, L * 0.075, -L * 0.1, L * 0.08);
+    ctx.quadraticCurveTo(-L * 0.13, L * 0.1, -L * 0.17, L * 0.11);
+    ctx.quadraticCurveTo(-L * 0.2, L * 0.125, -L * 0.25, L * 0.12);
+    ctx.quadraticCurveTo(-L * 0.18, L * 0.08, -L * 0.1, L * 0.035);
+    ctx.quadraticCurveTo(-L * 0.05, L * 0.0, -L * 0.04, -L * 0.01);
+    ctx.closePath();
+  };
+  fin();
+  fill(spec.color);
+  ctx.save();
+  fin();
+  ctx.clip();
+  ctx.fillStyle = C.whaleFin;
+  ctx.beginPath();
+  ctx.ellipse(-L * 0.1, L * 0.09, L * 0.16, L * 0.03, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  fin();
+  stroke(ctx, L * 1.4, scale);
+  ctx.restore();
 }

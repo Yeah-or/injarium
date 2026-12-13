@@ -107,6 +107,37 @@ export const CONFIG = {
     growPerMeal: 0.06,
     /** Кит росте повільніше: за кожен ковток хмари. */
     growPerGulp: 0.02,
+    /**
+     * Характер руху кожного виду.
+     * turn — як швидко змінює швидкість і напрям (менше = плавніше, великі тварини розвертаються широкою дугою);
+     * meander — наскільки пливе хвилями вгору-вниз (частка крейсерської швидкості), meanderHz — як часто;
+     * speedVar — наскільки повільно «дихає» швидкість; glide — частка часу, коли риба ковзає без змахів;
+     * glideHz — як часто чергуються змахи й ковзання; bob — легке погойдування на місці (px).
+     */
+    motion: {
+      plankton: { turn: 1, meander: 0, meanderHz: 0, speedVar: 0, glide: 0, glideHz: 0, bob: 3 },
+      fry: { turn: 3.2, meander: 0.22, meanderHz: 0.9, speedVar: 0.15, glide: 0, glideHz: 0, bob: 1.5 },
+      fish: { turn: 2, meander: 0.18, meanderHz: 0.4, speedVar: 0.2, glide: 0.45, glideHz: 0.32, bob: 1.5 },
+      ray: { turn: 0.9, meander: 0.24, meanderHz: 0.2, speedVar: 0.25, glide: 0.5, glideHz: 0.16, bob: 0 },
+      shark: { turn: 0.75, meander: 0.14, meanderHz: 0.15, speedVar: 0.15, glide: 0.2, glideHz: 0.12, bob: 0 },
+      whale: { turn: 0.35, meander: 0.12, meanderHz: 0.07, speedVar: 0.12, glide: 0.15, glideHz: 0.06, bob: 0 },
+    } as Record<Kind, { turn: number; meander: number; meanderHz: number; speedVar: number; glide: number; glideHz: number; bob: number }>,
+    /** Частота змахів хвостом (рад/с при звичайній швидкості): мальки — часто, кит — повільно. */
+    beat: { plankton: 0, fry: 15, fish: 10, ray: 3.2, shark: 4.2, whale: 1.5 } as Record<Kind, number>,
+    /** Ривки (лише дрібні риби): як часто (раз на секунду), наскільки прискорюють і як швидко згасають. */
+    burst: {
+      plankton: { perSec: 0, boost: 0, decay: 1 },
+      fry: { perSec: 0.1, boost: 1.1, decay: 1.6 },
+      fish: { perSec: 0.04, boost: 0.7, decay: 1.2 },
+      ray: { perSec: 0, boost: 0, decay: 1 },
+      shark: { perSec: 0, boost: 0, decay: 1 },
+      whale: { perSec: 0, boost: 0, decay: 1 },
+    } as Record<Kind, { perSec: number; boost: number; decay: number }>,
+    /** Як швидко риба розвертається (1/с) і повертає носом угору-вниз. */
+    faceRate: { plankton: 1, fry: 9, fish: 6, ray: 3, shark: 2.4, whale: 1.4 } as Record<Kind, number>,
+    pitchRate: { plankton: 1, fry: 6, fish: 5, ray: 2.5, shark: 2.2, whale: 1.3 } as Record<Kind, number>,
+    /** Кит видихає бульбашки раз на стільки секунд (у середньому). */
+    whaleBubbleSec: 5,
     growMax: 1.5,
     /** Як швидко зникає з'їдена риба, секунд. */
     eatenFadeSec: 0.3,
@@ -170,6 +201,14 @@ export const CONFIG = {
     boatRim: '#C2803F',
     boatInside: '#5A3414',
     /** Напівпрозора вода перед підводною частиною човна. */
+    sharkBack: '#6F8092',
+    sharkBelly: '#F1F4F7',
+    sharkGill: '#56667A',
+    whaleBack: '#45579A',
+    whaleBelly: '#DCE2F7',
+    whaleGroove: '#9EAAD9',
+    whaleFin: '#E9EDFB',
+    bubble: 'rgba(220, 245, 255, 0.75)',
     waterFront: 'rgba(15, 110, 86, 0.62)',
     foam: 'rgba(234, 247, 239, 0.85)',
     rod: '#5F3B17',

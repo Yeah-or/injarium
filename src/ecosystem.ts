@@ -204,18 +204,25 @@ export class Ocean {
       return;
     }
 
-    // Базове бажання: пливти вперед і тримати свою зону глибини.
+    // Базове бажання: пливти вперед хвилями й тримати свою зону глибини.
+    const m = B.motion[f.kind];
     const half = f.size(g) / 2;
-    if (f.x < half) f.cruiseDir = 1;
-    else if (f.x > g.w - half) f.cruiseDir = -1;
-    let dvx = f.cruiseDir * cruise;
-    let dvy = Math.sin(f.age * 0.4 + f.phase) * cruise * 0.15;
+    // Великі тварини починають розворот заздалегідь, щоб пройти широку дугу, а не зупинитися біля краю.
+    const margin = half + cruise / m.turn;
+    if (f.x < margin && f.cruiseDir < 0) f.cruiseDir = 1;
+    else if (f.x > g.w - margin && f.cruiseDir > 0) f.cruiseDir = -1;
+    const tau = Math.PI * 2;
+    const pace = 1 + m.speedVar * Math.sin(f.age * 0.23 * tau * (0.5 + m.meanderHz) + f.phase * 1.7);
+    // Під час ковзання риба трохи сповільнюється, під час змахів — набирає швидкість.
+    const glide = 0.85 + 0.15 * f.glideK;
+    let dvx = f.cruiseDir * cruise * pace * glide;
+    let dvy = Math.sin(f.age * m.meanderHz * tau + f.phase) * cruise * m.meander;
     const [d0, d1] = f.spec.depth;
     const zTop = g.waterTop + d0 * g.waterH;
     const zBot = g.waterTop + d1 * g.waterH;
     if (f.y < zTop) dvy += Math.min(1, (zTop - f.y) / 60) * cruise * 0.8;
     else if (f.y > zBot) dvy -= Math.min(1, (f.y - zBot) / 60) * cruise * 0.8;
-    let turn = B.turnRate;
+    let turn = m.turn;
 
     // 1. Втеча від хижака поруч.
     const predator = this.nearestPredator(f, g);
