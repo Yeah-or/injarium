@@ -1,4 +1,5 @@
 // Океан: зберігає риб, просторову сітку й поведінку (зграї, втеча, полювання, кити).
+import { fx } from './fx';
 import { CONFIG, KINDS, type Kind } from './config';
 import { Fish, kindFor, rand } from './fish';
 import type { Geo } from './scene';
@@ -67,6 +68,13 @@ export class Ocean {
   /** Скільки транзакцій-риб прийшло за сесію. */
   spawned = 0;
   events: OceanEvents = {};
+  /** Риб забагато — акули голодні. */
+  frenzy = false;
+
+  /** Сусіди в радіусі (для риболовлі). */
+  nearby(x: number, y: number, r: number, cb: (f: Fish) => void): void {
+    this.grid.near(x, y, r, cb);
+  }
   /** Центри хмар планктону (частки ширини й висоти води); повільно дрейфують і зникають. */
   private clouds: { x: number; y: number; vx: number; vy: number; ttl: number }[] = [];
 
@@ -130,7 +138,7 @@ export class Ocean {
 
   /** Прибирає найстаріших дрібних, якщо перевищено ліміти. Акули й кити не зникають через ліміт. */
   private enforceLimits(): void {
-    const plankton = this.buckets[0].filter((f) => !f.dismissed && !f.golden);
+    const plankton = this.buckets[0].filter((f) => !f.dismissed && !f.golden && !f.lure && !f.hooked);
     for (let i = 0; i < plankton.length - CONFIG.LIMITS.plankton; i++) plankton[i].dismiss();
 
     let others = 0;
@@ -139,7 +147,7 @@ export class Ocean {
     for (let r = 1; r < SHARK && excess > 0; r++) {
       for (const f of this.buckets[r]) {
         if (excess <= 0) break;
-        if (f.dismissed || f.golden) continue;
+        if (f.dismissed || f.golden || f.lure || f.hooked) continue;
         f.dismiss();
         excess--;
       }
@@ -161,6 +169,9 @@ export class Ocean {
     this.active.length = 0;
     for (const b of this.buckets) for (const f of b) if (!f.dismissed) this.active.push(f);
     this.grid.rebuild(g, this.active);
+    let crowd = 0;
+    for (let r = 1; r <= 3; r++) for (const f of this.buckets[r]) if (!f.dismissed) crowd++;
+    this.frenzy = crowd > CONFIG.LIMITS.others * B.frenzy.at;
 
     for (const b of this.buckets) {
       for (const f of b) {
@@ -182,17 +193,17 @@ export class Ocean {
     const s = g.scale;
     const cruise = f.cruise(g);
 
-    if (f.golden) {
-      if (f.hooked || f.caught) return;
-      const tgt = f.goldTarget;
+    if (f.hooked || f.caught) return;
+    if (f.lure || f.golden) {
+      const tgt = f.lure;
       if (tgt) {
         const dx = tgt.x - f.x;
         const dy = tgt.y - f.y;
         const d = Math.hypot(dx, dy) || 1;
-        const sp = CONFIG.GOLDEN.swimSpeed * s * Math.min(1, d / (40 * s));
+        const sp = Math.max(CONFIG.GOLDEN.swimSpeed * s, cruise * 1.3) * Math.min(1, d / (40 * s));
         // Біля цілі неквапливо кружляє.
         const swirl = d < 50 * s ? 18 * s : 0;
-        f.steer((dx / d) * sp + Math.cos(f.age * 1.3 + f.phase) * swirl, (dy / d) * sp + Math.sin(f.age * 1.3 + f.phase) * swirl * 0.5, dt, 3);
+        f.steer((dx / d) * sp + Math.cos(f.age * 1.3 + f.phase) * swirl, (dy / d) * sp + Math.sin(f.age * 1.3 + f.phase) * swirl * 0.5, dt, Math.max(1.5, B.motion[f.kind].turn * 2));
         if (Math.abs(dx) > 4) f.cruiseDir = dx > 0 ? 1 : -1;
       }
       return;
@@ -256,7 +267,7 @@ export class Ocean {
           const dx = t.x - f.mouthX(g);
           const dy = t.y - f.y;
           const d = Math.hypot(dx, dy) || 1;
-          const sp = cruise * B.chaseSpeed[f.kind];
+          const sp = cruise * B.chaseSpeed[f.kind] * (this.frenzy && f.kind === 'shark' ? B.frenzy.chaseK : 1);
           dvx = (dx / d) * sp;
           dvy = (dy / d) * sp;
           turn *= 2;
@@ -326,7 +337,7 @@ export class Ocean {
   }
 
   private canEat(p: Fish, prey: Fish): boolean {
-    return !prey.dismissed && !prey.golden && prey.rank < p.rank && B.diet[p.kind].includes(prey.kind);
+    return !prey.dismissed && !prey.golden && !prey.hooked && !prey.lure && !p.hooked && !p.lure && prey.rank < p.rank && B.diet[p.kind].includes(prey.kind);
   }
 
   private nearestPredator(f: Fish, g: Geo): Fish | null {
@@ -363,7 +374,7 @@ export class Ocean {
     }
     if (f.cooldown > 0) return null;
 
-    const r = B.sense[f.kind] * g.scale;
+    const r = B.sense[f.kind] * g.scale * (this.frenzy && f.kind === 'shark' ? B.frenzy.senseK : 1);
     const mx = f.mouthX(g);
     let best: Fish | null = null;
     let bestScore = Infinity;
@@ -394,15 +405,16 @@ export class Ocean {
 
   private eat(p: Fish, prey: Fish, g: Geo, grow = true): void {
     prey.eaten = true;
-    prey.dismiss(CONFIG.BEHAVIOR.eatenFadeSec);
-    prey.vx = (p.mouthX(g) - prey.x) * 4;
-    prey.vy = (p.y - prey.y) * 4;
+    prey.eatenBy = p;
+    prey.dismiss(p.kind === 'shark' ? B.sharkEatSec : B.eatenFadeSec);
+    p.biteT = 0;
+    if (prey.kind !== 'plankton') fx.bite(p.mouthX(g), p.y, prey.spec.color, g.scale, p.kind === 'shark');
     if (prey.kind === 'plankton') this.eatenPlankton++;
     else this.eatenFish++;
     if (grow) p.grow = Math.min(B.growMax, p.grow + (p.kind === 'whale' ? B.growPerGulp : B.growPerMeal));
     p.target = null;
     p.state = 'wander';
-    p.cooldown = B.mealCooldownSec[p.kind] * rand(0.7, 1.3);
+    p.cooldown = B.mealCooldownSec[p.kind] * rand(0.7, 1.3) * (this.frenzy && p.kind === 'shark' ? B.frenzy.cooldownK : 1);
   }
 
   /** Кит пливе до найгустішої хмари планктону й ковтає її всю разом. */
@@ -421,6 +433,7 @@ export class Ocean {
       inMouth.forEach((o, i) => this.eat(w, o, g, i === 0));
       w.mouth = 1;
       this.whaleGulps++;
+      fx.bubbles(w.mouthX(g), w.y, 6, g.scale);
       return null;
     }
     if (w.cooldown > 0) return null;

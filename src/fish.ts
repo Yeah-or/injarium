@@ -10,9 +10,10 @@ export function kindFor(usd: number): KindSpec {
 
 export const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
+const B = CONFIG.BEHAVIOR;
+
 export type FishState = 'wander' | 'chase' | 'flee';
 
-const B = CONFIG.BEHAVIOR;
 
 /** Бульбашка повітря (у координатах екрана). */
 interface Bubble {
@@ -50,8 +51,16 @@ export class Fish {
   eaten = false;
   /** Золота рибка: її не можна з'їсти, вона пливе до гачка Pip. */
   golden = false;
-  /** Куди пливе золота рибка (місце біля гачка); задає риболовля. */
-  goldTarget: { x: number; y: number } | null = null;
+  /** Приманка: куди пливе риба, яку зацікавив гачок Pip (або місце очікування для золотої). */
+  lure: { x: number; y: number } | null = null;
+  /** Скільки секунд риба вже пливе до приманки. */
+  lureT = 0;
+  /** Хто з'їв цю рибу: здобич затягує в його пащу. */
+  eatenBy: Fish | null = null;
+  /** Секунд від останнього укусу (для клацання щелепами й труса головою). */
+  biteT = 9;
+  /** Наскільки акула відкрила пащу, підпливаючи до здобичі. */
+  private jaw = 0;
   /** Висить на гачку: позицію задає риболовля. */
   hooked = false;
   /** Pip уже витягнув рибку. */
@@ -122,7 +131,7 @@ export class Fish {
   }
 
   alpha(): number {
-    const f = this.eaten ? CONFIG.BEHAVIOR.eatenFadeSec : CONFIG.FADE_SEC;
+    const f = this.eaten ? (this.eatenBy?.kind === 'shark' ? B.sharkEatSec : B.eatenFadeSec) : CONFIG.FADE_SEC;
     return Math.max(0, Math.min(1, this.age / CONFIG.FADE_SEC, (this.life - this.age) / f));
   }
 
@@ -228,6 +237,20 @@ export class Fish {
       this.blinkFor = 0.13;
       this.blinkIn = rand(2.5, 7);
     }
+
+    this.biteT += dt;
+    if (k === 'shark') {
+      let want = 0;
+      const t = this.target;
+      if (this.state === 'chase' && t && !t.dismissed) {
+        const d = Math.hypot(t.x - this.mouthX(g), t.y - this.y);
+        want = Math.max(0, Math.min(1, 1.25 - d / (L * 0.9)));
+      }
+      if (this.hooked) want = 0.6;
+      // Клац: одразу після укусу паща закрита.
+      if (this.biteT < 0.25) want = 0;
+      this.jaw += (want - this.jaw) * Math.min(1, dt * (want > this.jaw ? 6 : 22));
+    }
   }
 
   /** Бульбашки малюються окремо, бо вони не прив'язані до риби. */
@@ -252,8 +275,8 @@ export class Fish {
   }
 
   private anim(): Anim {
-    const chase = this.state === 'chase' && this.kind === 'shark' ? 0.7 : 0;
-    return { beat: this.beat, effort: this.effort, t: this.age + this.phase, mouth: Math.max(this.mouth, chase), blink: this.blinkFor > 0 };
+    const mouth = this.kind === 'shark' ? this.jaw : this.mouth;
+    return { beat: this.beat, effort: this.effort, t: this.age + this.phase, mouth, blink: this.blinkFor > 0 };
   }
 
   /** Дзеркалення під час розвороту: риба на мить стає «вузькою», а не перевертається миттєво. */
@@ -266,6 +289,13 @@ export class Fish {
     this.age += dt;
     if (this.kind !== 'plankton' || this.golden) this.animate(dt, g);
     if (this.hooked) return;
+    const by = this.eatenBy;
+    if (this.eaten && by) {
+      const k = Math.min(1, dt * 14);
+      this.x += (by.mouthX(g) - this.x) * k;
+      this.y += (by.y + by.size(g) * 0.04 - this.y) * k;
+      return;
+    }
     if (this.cooldown > 0) this.cooldown -= dt;
     this.mouth = Math.max(0, this.mouth - dt * 1.5);
     this.x += this.vx * dt;
@@ -369,10 +399,16 @@ export class Fish {
     ctx.save();
     ctx.globalAlpha = a;
     ctx.translate(x, y);
-    ctx.scale(this.faceScale(), 1);
-    // Легкий нахил у бік руху по вертикалі.
+    if (this.hooked && this.kind !== 'shark') {
+      // На гачку риба висить ротом догори й борсається.
+      ctx.rotate(-Math.PI / 2 + Math.sin(this.age * 18) * 0.35);
+    } else ctx.scale(this.faceScale(), 1);
+    // Легкий нахил у бік руху по вертикалі; після укусу хижак трусить головою.
     // Після дзеркалення додатний кут так само опускає ніс донизу.
-    ctx.rotate(this.pitch);
+    const shake = this.biteT < 0.6 && this.kind === 'shark' ? Math.sin(this.biteT * 42) * 0.13 * (1 - this.biteT / 0.6) : 0;
+    // Під час розвороту (вузька риба) нахил зменшується, інакше стиснуте тіло перекошується.
+    const fs = Math.abs(this.faceScale());
+    if (!this.hooked || this.kind === 'shark') ctx.rotate((this.pitch + shake) * Math.min(1, fs / 0.6));
     const img = sprite(this.spec.sprite);
     if (img) {
       // Спрайт теж «пливе»: легке стискання в такт хвилі.
@@ -659,7 +695,6 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   const amp = 0.035;
   const bend = (x: number) => waveAt(x, a, amp, 2.4);
   const P = bentPath(ctx, L, bend);
-  const sweep = tailSweep(a, 1.5);
   const fill = (color: string) => {
     ctx.fillStyle = color;
     ctx.fill();
@@ -669,8 +704,7 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   const tx = -0.36;
   ctx.save();
   ctx.translate(tx * L, bend(tx) * L);
-  ctx.rotate(waveSlope(tx, a, amp, 2.4) * 1.5 + Math.sin(a.beat - 1.5) * 0.05 * a.effort);
-  ctx.scale(sweep, 1);
+  ctx.rotate(waveSlope(tx, a, amp, 2.4) * 1.5 + Math.sin(a.beat - 1.5) * 0.07 * a.effort);
   ctx.beginPath();
   ctx.moveTo(L * 0.04, -L * 0.035);
   ctx.quadraticCurveTo(-L * 0.08, -L * 0.1, -L * 0.24, -L * 0.27);
@@ -704,15 +738,43 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   stroke(ctx, L, scale);
 
   // Черевний і анальний плавці (позаду, під тілом).
-  for (const [x0, len] of [[-0.08, 0.075], [-0.23, 0.05]]) {
+  for (const [x0, len] of [[-0.1, 0.05], [-0.24, 0.035]]) {
     ctx.beginPath();
-    P.m(x0, 0.06);
-    P.q(x0 - 0.03, 0.06 + len * 0.7, x0 - 0.085, 0.07 + len);
-    P.q(x0 - 0.075, 0.07 + len * 0.4, x0 - 0.1, 0.045);
+    P.m(x0, 0.055);
+    P.q(x0 - 0.04, 0.055 + len * 0.6, x0 - 0.11, 0.06 + len);
+    P.q(x0 - 0.09, 0.06 + len * 0.3, x0 - 0.12, 0.04);
     ctx.closePath();
     fill(spec.color);
-    stroke(ctx, L * 0.6, scale);
+    stroke(ctx, L * 0.5, scale);
   }
+
+  // Грудний плавець-серп виходить з-під тіла й плавно гойдається навколо кореня (без деформацій).
+  ctx.save();
+  ctx.translate(L * 0.2, L * (0.075 + bend(0.2)));
+  ctx.rotate(Math.sin(a.t * 1.3) * 0.09 + 0.04);
+  const pec = () => {
+    ctx.beginPath();
+    ctx.moveTo(0, -L * 0.01);
+    ctx.bezierCurveTo(-L * 0.015, L * 0.06, -L * 0.07, L * 0.14, -L * 0.17, L * 0.2);
+    ctx.bezierCurveTo(-L * 0.13, L * 0.13, -L * 0.115, L * 0.06, -L * 0.13, -L * 0.01);
+    ctx.closePath();
+  };
+  pec();
+  fill(spec.color);
+  ctx.save();
+  pec();
+  ctx.clip();
+  ctx.fillStyle = C.sharkBack;
+  ctx.beginPath();
+  ctx.moveTo(0, -L * 0.02);
+  ctx.bezierCurveTo(-L * 0.02, L * 0.07, -L * 0.08, L * 0.15, -L * 0.2, L * 0.22);
+  ctx.lineTo(-L * 0.06, -L * 0.02);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  pec();
+  stroke(ctx, L, scale);
+  ctx.restore();
 
   // Тіло: загострена морда, масивна голова, тонкий хвостовий стебел.
   const jaw = Math.min(1, a.mouth) * 0.05;
@@ -777,31 +839,6 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
     P.q(gx - 0.018 - gill, 0.0, gx - 0.004, 0.05 - i * 0.002);
     ctx.stroke();
   }
-
-  // Великий грудний плавець повільно гребе.
-  ctx.save();
-  ctx.translate(L * 0.17, L * (0.07 + bend(0.17)));
-  ctx.rotate(0.1 + Math.sin(a.t * 1.7) * 0.14);
-  const pec = () => {
-    ctx.beginPath();
-    ctx.moveTo(L * 0.02, 0);
-    ctx.quadraticCurveTo(-L * 0.06, L * 0.08, -L * 0.2, L * 0.17);
-    ctx.quadraticCurveTo(-L * 0.12, L * 0.06, -L * 0.1, -L * 0.005);
-    ctx.closePath();
-  };
-  pec();
-  fill(spec.color);
-  ctx.save();
-  pec();
-  ctx.clip();
-  ctx.fillStyle = C.sharkBack;
-  ctx.beginPath();
-  ctx.ellipse(-L * 0.12, L * 0.03, L * 0.12, L * 0.035, 0.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-  pec();
-  stroke(ctx, L, scale);
-  ctx.restore();
 
   // Ніздря, око з відблиском і бровою.
   ctx.fillStyle = '#2E3640';
@@ -874,14 +911,14 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   ctx.save();
   ctx.translate(tx * L, bend(tx) * L);
   ctx.rotate(kick);
-  // Лопаті видно трохи згори: що сильніше змах, то ширші.
-  ctx.scale(1, 0.55 + 0.35 * Math.abs(Math.sin(a.beat - 1.3)));
   ctx.beginPath();
-  ctx.moveTo(L * 0.03, -L * 0.02);
-  ctx.bezierCurveTo(-L * 0.04, -L * 0.04, -L * 0.1, -L * 0.14, -L * 0.2, -L * 0.17);
-  ctx.quadraticCurveTo(-L * 0.17, -L * 0.07, -L * 0.13, -L * 0.005);
-  ctx.quadraticCurveTo(-L * 0.17, L * 0.07, -L * 0.2, L * 0.17);
-  ctx.bezierCurveTo(-L * 0.1, L * 0.14, -L * 0.04, L * 0.04, L * 0.03, L * 0.02);
+  ctx.moveTo(L * 0.03, -L * 0.022);
+  ctx.bezierCurveTo(-L * 0.03, -L * 0.03, -L * 0.09, -L * 0.09, -L * 0.17, -L * 0.13);
+  ctx.quadraticCurveTo(-L * 0.2, -L * 0.14, -L * 0.19, -L * 0.1);
+  ctx.quadraticCurveTo(-L * 0.16, -L * 0.04, -L * 0.135, 0);
+  ctx.quadraticCurveTo(-L * 0.16, L * 0.04, -L * 0.19, L * 0.1);
+  ctx.quadraticCurveTo(-L * 0.2, L * 0.14, -L * 0.17, L * 0.13);
+  ctx.bezierCurveTo(-L * 0.09, L * 0.09, -L * 0.03, L * 0.03, L * 0.03, L * 0.022);
   ctx.closePath();
   fill(spec.color);
   ctx.save();
@@ -900,6 +937,41 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   ctx.closePath();
   fill(C.whaleBack);
   stroke(ctx, L * 1.4, scale);
+
+  // Довгий грудний плавець, як у горбатого кита: виходить з-під тіла, гребе повільно навколо кореня.
+  ctx.save();
+  ctx.translate(L * 0.2, L * (0.13 + bend(0.2)));
+  ctx.rotate(-0.42 + Math.sin(a.t * 0.8) * 0.12);
+  const fin = () => {
+    ctx.beginPath();
+    ctx.moveTo(L * 0.035, -L * 0.02);
+    // Передній край із м'якими горбиками.
+    ctx.quadraticCurveTo(L * 0.01, L * 0.025, -L * 0.04, L * 0.04);
+    ctx.quadraticCurveTo(-L * 0.07, L * 0.065, -L * 0.1, L * 0.065);
+    ctx.quadraticCurveTo(-L * 0.135, L * 0.085, -L * 0.17, L * 0.085);
+    ctx.quadraticCurveTo(-L * 0.215, L * 0.1, -L * 0.25, L * 0.09);
+    // Заокруглений кінчик і рівний задній край.
+    ctx.quadraticCurveTo(-L * 0.27, L * 0.075, -L * 0.245, L * 0.06);
+    ctx.bezierCurveTo(-L * 0.17, L * 0.035, -L * 0.08, L * 0.0, -L * 0.04, -L * 0.03);
+    ctx.closePath();
+  };
+  fin();
+  fill(spec.color);
+  ctx.save();
+  fin();
+  ctx.clip();
+  ctx.fillStyle = C.whaleFin;
+  ctx.beginPath();
+  ctx.moveTo(L * 0.04, L * 0.0);
+  ctx.quadraticCurveTo(-L * 0.12, L * 0.11, -L * 0.28, L * 0.1);
+  ctx.lineTo(-L * 0.28, L * 0.2);
+  ctx.lineTo(L * 0.04, L * 0.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  fin();
+  stroke(ctx, L * 1.4, scale);
+  ctx.restore();
 
   // Тіло: велика округла голова, що плавно звужується до хвоста. Ледь «дихає».
   const breath = 1 + 0.018 * Math.sin(a.t * 1.1);
@@ -1014,33 +1086,4 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   ctx.lineWidth = Math.max(1.2, L * 0.009);
   ctx.stroke();
 
-  // Довгий грудний плавець (як у горбатого кита) зі світлим низом і горбиками; повільно гребе.
-  ctx.save();
-  ctx.translate(L * 0.18, L * (0.12 + bend(0.18)));
-  ctx.rotate(0.7 + Math.sin(a.t * 0.9) * 0.22);
-  const fin = () => {
-    ctx.beginPath();
-    ctx.moveTo(L * 0.03, -L * 0.01);
-    // Передній край з горбиками.
-    ctx.quadraticCurveTo(L * 0.0, L * 0.03, -L * 0.05, L * 0.05);
-    ctx.quadraticCurveTo(-L * 0.07, L * 0.075, -L * 0.1, L * 0.08);
-    ctx.quadraticCurveTo(-L * 0.13, L * 0.1, -L * 0.17, L * 0.11);
-    ctx.quadraticCurveTo(-L * 0.2, L * 0.125, -L * 0.25, L * 0.12);
-    ctx.quadraticCurveTo(-L * 0.18, L * 0.08, -L * 0.1, L * 0.035);
-    ctx.quadraticCurveTo(-L * 0.05, L * 0.0, -L * 0.04, -L * 0.01);
-    ctx.closePath();
-  };
-  fin();
-  fill(spec.color);
-  ctx.save();
-  fin();
-  ctx.clip();
-  ctx.fillStyle = C.whaleFin;
-  ctx.beginPath();
-  ctx.ellipse(-L * 0.1, L * 0.09, L * 0.16, L * 0.03, 0.35, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-  fin();
-  stroke(ctx, L * 1.4, scale);
-  ctx.restore();
 }

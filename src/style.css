@@ -1,4 +1,4 @@
-html, body { margin: 0; height: 100%; overflow: hidden; background: #032720; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
 #ocean { display: block; width: 100vw; height: 100vh; touch-action: none; }
 #hud {
   position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left));
@@ -93,7 +93,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #032720; }
 #catch-log { display: flex; flex-direction: column; align-items: flex-end; }
 #catch-body {
   display: none; margin-top: 8px; width: 100%; box-sizing: border-box; padding: 10px 12px;
-  background: rgba(3, 39, 32, 0.78); border: 2px solid #111; border-radius: 12px;
+  background: rgba(10, 40, 80, 0.78); border: 2px solid #111; border-radius: 12px;
   backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
 }
 #catch-log.open #catch-body { display: block; }
@@ -111,3 +111,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #032720; }
   #catch-log { width: min(250px, calc(100vw - 24px)); }
   #catch-banner.show ~ #whale-banner { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 170px); }
 }
+
+/* Звичайний улов — білим, золотий — золотим, акула, що втекла, — сірим. */
+#catch-list li.fish .sum { color: #EAF7FF; }
+#catch-list li.escape .sum { color: #B9C6D3; }
+#catch-banner.escape { background: #D8E2EC; color: #1E2A38; }
+#catch-banner.escape .close { color: #1E2A38; }

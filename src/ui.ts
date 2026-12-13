@@ -27,10 +27,9 @@ function explorerUrl(tx: Tx): string | null {
   return CONFIG.EXPLORER_TX_URL.replace('{hash}', encodeURIComponent(tx.hash.replace(/^0x/i, '')));
 }
 
-function shareUrl(tx: Tx): string {
-  const text = tx.demo
-    ? `Pip спіймав золоту рибку в Injarium 🐟✨ (демо) ${formatUsd(tx.usd)} ${tx.token}`
-    : `Pip спіймав золоту рибку в Injarium 🐟✨ ${formatUsd(tx.usd)} ${tx.token} on @injective`;
+function shareUrl(tx: Tx, escape = false): string {
+  const what = escape ? 'Акула на ' + formatUsd(tx.usd) + ' ' + tx.token + ' стягнула Pip у воду в Injarium 🦈💦' : `Pip спіймав золоту рибку в Injarium 🐟✨ ${formatUsd(tx.usd)} ${tx.token}`;
+  const text = tx.demo ? `${what} (демо)` : `${what} on @injective`;
   const u = new URL('https://x.com/intent/post');
   u.searchParams.set('text', text);
   u.searchParams.set('url', explorerUrl(tx) ?? CONFIG.SITE_URL);
@@ -42,7 +41,8 @@ function time(ms: number): string {
 }
 
 export interface CatchUi {
-  addCatch(tx: Tx, total: number): void;
+  addCatch(tx: Tx, total: number, golden: boolean): void;
+  addEscape(tx: Tx): void;
   setOdds(oneIn: number, demo: boolean): void;
 }
 
@@ -54,6 +54,7 @@ export function initCatchUi(): CatchUi {
   const list = document.getElementById('catch-list')!;
   const odds = document.getElementById('catch-odds')!;
   const empty = document.getElementById('catch-empty')!;
+  empty.textContent = 'Pip закинув вудку й чекає, хто клюне…';
   let timer = 0;
 
   toggle.addEventListener('click', () => {
@@ -68,13 +69,14 @@ export function initCatchUi(): CatchUi {
 
   const hide = () => banner.classList.remove('show');
 
-  function showBanner(tx: Tx): void {
+  function showBanner(tx: Tx, escape = false): void {
     banner.textContent = '';
+    banner.classList.toggle('escape', escape);
     const close = el('button', 'close', '×');
     close.type = 'button';
     close.setAttribute('aria-label', 'Закрити');
     close.addEventListener('click', hide);
-    const title = el('strong', 'title', 'Pip спіймав золоту рибку!');
+    const title = el('strong', 'title', escape ? 'Акула стягнула Pip у воду!' : 'Pip спіймав золоту рибку!');
     const sum = el('div', 'sum', `${formatUsd(tx.usd)} ${tx.token}`);
     const from = el('div', 'from', `від ${tx.from}`);
     const actions = el('div', 'actions');
@@ -89,7 +91,7 @@ export function initCatchUi(): CatchUi {
       actions.append(el('span', 'note', 'демо-транзакція'));
     }
     const share = el('a', 'btn x', 'Поділитися в X');
-    share.href = shareUrl(tx);
+    share.href = shareUrl(tx, escape);
     share.target = '_blank';
     share.rel = 'noopener noreferrer';
     actions.append(share);
@@ -99,11 +101,12 @@ export function initCatchUi(): CatchUi {
     timer = window.setTimeout(hide, CONFIG.GOLDEN.bannerSec * 1000);
   }
 
-  function addRow(tx: Tx): void {
+  function addRow(tx: Tx, kind: 'gold' | 'fish' | 'escape'): void {
     empty.hidden = true;
-    const li = el('li');
+    const li = el('li', kind);
     li.append(el('span', 'time', time(tx.time)));
-    li.append(el('span', 'sum', `${formatUsd(tx.usd)} ${tx.token}`));
+    const label = kind === 'escape' ? '🦈 втекла ' : kind === 'gold' ? '★ ' : '';
+    li.append(el('span', 'sum', `${label}${formatUsd(tx.usd)} ${tx.token}`));
     const url = explorerUrl(tx);
     if (url) {
       const a = el('a', 'hash', shortHash(tx.hash));
@@ -119,10 +122,14 @@ export function initCatchUi(): CatchUi {
   }
 
   return {
-    addCatch(tx, total) {
+    addEscape(tx) {
+      showBanner(tx, true);
+      addRow(tx, 'escape');
+    },
+    addCatch(tx, total, golden) {
       count.textContent = String(total);
-      showBanner(tx);
-      addRow(tx);
+      if (golden) showBanner(tx);
+      addRow(tx, golden ? 'gold' : 'fish');
       toggle.classList.remove('bump');
       void toggle.offsetWidth;
       toggle.classList.add('bump');

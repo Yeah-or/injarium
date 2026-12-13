@@ -1,183 +1,526 @@
-// Риболовля Pip: гачок опускається до золотої рибки, Pip підсікає й витягує її в човен.
-// Якщо золотих рибок кілька, вони чекають біля гачка й Pip ловить їх по черзі.
+// Риболовля Pip.
+// Pip закидає вудку щоразу на іншу глибину й чекає. Риба, що пропливає поруч, може зацікавитися
+// й сама підплисти до гачка: клюнути може будь-хто, крім планктону й китів. Золота рибка завжди
+// пливе до гачка першою. Мальків і рибок Pip витягає одразу, скат трохи пручається, а з акулою
+// починається боротьба на 5–10 секунд, після якої акула зриває волосінь і стягує Pip у воду.
 import { CONFIG } from './config';
+import type { Ocean } from './ecosystem';
 import type { Fish } from './fish';
-import type { Geo, Point } from './scene';
+import { fx } from './fx';
+import { boatScale, surfaceY, type BoatPoints, type BoatState, type Geo, type LineMode, type PipMood, type Point } from './scene';
 
-export type Mood = 'normal' | 'focus' | 'happy';
-type Phase = 'idle' | 'lower' | 'bite' | 'strike' | 'reel' | 'land' | 'celebrate';
+type Phase =
+  | 'idle'
+  | 'windup'
+  | 'throw'
+  | 'sink'
+  | 'wait'
+  | 'retrieve'
+  | 'bite'
+  | 'strike'
+  | 'struggle'
+  | 'reel'
+  | 'land'
+  | 'celebrate'
+  | 'fight'
+  | 'yank'
+  | 'swim'
+  | 'climb';
 
+const F = CONFIG.FISHING;
 const ease = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
 const clamp01 = (u: number) => Math.max(0, Math.min(1, u));
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
 
 export class Fisher {
   private queue: Fish[] = [];
-  private current: Fish | null = null;
-  private phase: Phase = 'idle';
+  /** Риба, що пливе до гачка або вже на ньому. */
+  private fish: Fish | null = null;
+  phase: Phase = 'idle';
   private pt = 0;
-  private hookReady = false;
+  private dur = 1;
   private from: Point = { x: 0, y: 0 };
-  /** Де зараз гачок. */
-  hook: Point = { x: 0, y: 0 };
-  /** Наскільки піднята вудка, 0..1. */
-  rodLift = 0;
-  mood: Mood = 'normal';
-  /** Поплавок смикається, коли клює. */
-  bobberDip = 0;
-  /** Викликається, коли рибка опинилась у човні. */
-  onCatch?: (f: Fish) => void;
+  private to: Point = { x: 0, y: 0 };
+  private checkIn = 0;
+  private splashIn = 0;
+  /** Звідки акула тягне: 1 — праворуч від човна, -1 — ліворуч. */
+  private away = 1;
+  private jerk = 0;
 
+  hook: Point = { x: 0, y: 0 };
+  private hookReady = false;
+  line: LineMode = 'air';
+  bobberDip = 0;
+  /** Стан човна для малювання. */
+  boat: BoatState = { mood: 'normal', rodLift: 0, rodBend: 0, lean: 0, tilt: 0, shiftX: 0, pipOut: false };
+  /** Pip поза човном. */
+  pipPos: Point = { x: 0, y: 0 };
+  pipRot = 0;
+
+  onCatch?: (f: Fish) => void;
+  onEscape?: (f: Fish) => void;
+
+  private ocean: Ocean;
+
+  constructor(ocean: Ocean) {
+    this.ocean = ocean;
+  }
+
+  /** Золота рибка: стає в чергу й пливе до гачка першою. */
   add(f: Fish): void {
     this.queue.push(f);
   }
 
-  /** Скільки золотих рибок чекають або ловляться зараз. */
   get busy(): number {
-    return this.queue.length + (this.current ? 1 : 0);
+    return this.queue.length + (this.fish ? 1 : 0);
   }
 
-  /**
-   * tip — кінчик вудки з попереднього кадру, boat — куди падає рибка в човні.
-   */
-  update(dt: number, g: Geo, tip: Point, boat: Point, t: number): void {
-    const G = CONFIG.GOLDEN;
+  get mood(): PipMood {
+    return this.boat.mood;
+  }
+
+  /** Риба, яку зараз ловлять (для налагодження). */
+  get current(): Fish | null {
+    return this.fish;
+  }
+
+  update(dt: number, g: Geo, pts: BoatPoints, t: number): void {
     const s = g.scale;
-    const rest: Point = {
-      x: tip.x + Math.sin(t * 0.8) * 6 * s,
-      y: g.waterTop + g.waterH * CONFIG.HOOK_REST_DEPTH + Math.sin(t * 1.3) * 4 * s,
-    };
+    const tip = pts.tip;
+    const B = this.boat;
     if (!this.hookReady) {
-      this.hook = { ...rest };
+      this.hook = { x: tip.x + 4 * s, y: tip.y + 30 * s };
       this.hookReady = true;
     }
     this.pt += dt;
+    const u = clamp01(this.pt / this.dur);
+    const surf = surfaceY(g, this.hook.x, t);
 
-    // Черга: рибки чекають біля гачка, по черзі ліворуч і праворуч.
-    this.queue = this.queue.filter((f) => !f.dead && !f.caught);
-    this.queue.forEach((f, i) => {
-      const side = i % 2 === 0 ? 1 : -1;
-      const ring = Math.floor(i / 2);
-      f.goldTarget = { x: rest.x + side * (60 + ring * 40) * s, y: rest.y + (45 + ring * 22) * s };
-    });
+    // Човен повертається до спокою, коли його ніхто не тягне.
+    if (this.phase !== 'fight') {
+      B.tilt += (0 - B.tilt) * Math.min(1, dt * 2);
+      B.shiftX += (0 - B.shiftX) * Math.min(1, dt * 0.8);
+      B.rodBend += (0 - B.rodBend) * Math.min(1, dt * 4);
+      if (this.phase !== 'struggle') B.lean += (0 - B.lean) * Math.min(1, dt * 4);
+    }
 
-    const f = this.current;
-    const hang = (fish: Fish) => {
+    this.updateQueue(g, t);
+
+    const f = this.fish;
+    const hangAt = (fish: Fish) => {
       fish.x = this.hook.x;
       fish.y = this.hook.y + fish.displaySize(g) * 0.42;
     };
 
     switch (this.phase) {
       case 'idle': {
-        this.follow(rest, dt, 4);
-        this.rodLift = Math.max(0, this.rodLift - dt * 2);
-        this.bobberDip = 0;
-        if (this.mood !== 'normal' && this.pt > 0.2) this.mood = 'normal';
-        const next = this.queue.shift();
-        if (next) {
-          this.current = next;
-          this.go('lower');
-          this.mood = 'focus';
+        // Гачок висить біля кінчика вудки.
+        this.line = 'air';
+        this.follow({ x: tip.x + 4 * s, y: tip.y + 30 * s }, dt, 8);
+        B.rodLift += (0 - B.rodLift) * Math.min(1, dt * 4);
+        if (this.pt > this.dur) {
+          B.mood = 'focus';
+          this.go('windup', 0.5);
         }
         break;
       }
-      case 'lower': {
-        if (!f) return this.go('idle');
-        // Гачок іде назустріч рибці, рибка пливе до гачка.
-        const mouthY = f.y - f.displaySize(g) * 0.42;
-        const dx = f.x - this.hook.x;
-        const dy = mouthY - this.hook.y;
-        const d = Math.hypot(dx, dy);
-        const step = 170 * s * dt;
-        if (d > step) {
-          this.hook.x += (dx / d) * step;
-          this.hook.y += (dy / d) * step;
+      case 'windup': {
+        // Замах назад.
+        B.rodLift = -ease(u);
+        this.follow({ x: tip.x + 4 * s, y: tip.y + 26 * s }, dt, 14);
+        if (u >= 1) {
+          const bx = g.w * CONFIG.BOAT_X_RATIO;
+          const lx = Math.min(g.w - 50 * s, bx + rand(F.castDist[0], F.castDist[1]) * g.w);
+          this.from = { ...this.hook };
+          this.to = { x: lx, y: surfaceY(g, lx, t) };
+          this.target = g.waterTop + rand(F.castDepth[0], F.castDepth[1]) * g.waterH;
+          this.go('throw', 0.75);
         }
-        // Гачок не виходить вище за поверхню.
-        this.hook.y = Math.max(g.waterTop + 10 * s, this.hook.y);
-        f.goldTarget = { x: this.hook.x, y: this.hook.y + f.displaySize(g) * 0.42 };
-        if (d < 14 * s || this.pt > G.lowerMaxSec * 3) {
-          f.hooked = true;
-          hang(f);
-          this.go('bite');
+        break;
+      }
+      case 'throw': {
+        // Вудка різко йде вперед, гачок летить дугою.
+        B.rodLift = u < 0.25 ? lerp(-1, 0.45, u / 0.25) : lerp(0.45, 0, (u - 0.25) / 0.75);
+        const e = 1 - (1 - u) * (1 - u);
+        this.hook.x = lerp(this.from.x, this.to.x, e);
+        this.hook.y = lerp(this.from.y, this.to.y, e) - Math.sin(Math.PI * e) * 90 * s;
+        this.line = 'air';
+        if (u >= 1) {
+          fx.splash(this.hook.x, surfaceY(g, this.hook.x, t), s, 0.35);
+          B.mood = 'normal';
+          this.go('sink', 99);
         }
+        break;
+      }
+      case 'sink': {
+        this.line = 'water';
+        this.hook.y = Math.max(surf + 6 * s, this.hook.y + F.sinkSpeed * s * dt);
+        if (this.hook.y >= this.target) {
+          this.hook.y = this.target;
+          this.checkIn = F.biteCheckSec;
+          this.go('wait', rand(F.waitSec[0], F.waitSec[1]));
+        }
+        break;
+      }
+      case 'wait': {
+        this.line = 'water';
+        this.hook.x += Math.sin(t * 0.7) * 4 * s * dt;
+        this.hook.y = this.target + Math.sin(t * 1.1) * 4 * s;
+        this.bobberDip = 0;
+        if (f) {
+          // Хтось пливе до гачка.
+          B.mood = 'focus';
+          this.bobberDip = Math.sin(t * 9) * 0.15;
+          this.steerToHook(f, g);
+          f.lureT += dt;
+          const L = f.displaySize(g);
+          const d = Math.hypot(f.x - f.lure!.x, f.y - f.lure!.y);
+          if (d < Math.max(12 * s, L * 0.18)) {
+            this.hookFish(f, g);
+            break;
+          }
+          if (f.lureT > F.lureMaxSec || f.dismissed || f.eaten) this.release();
+        } else {
+          B.mood = 'normal';
+          this.pickBiter(dt, g);
+        }
+        if (!this.fish && this.pt > this.dur) this.go('retrieve', 1.4);
+        break;
+      }
+      case 'retrieve': {
+        // Змотує: гачок спливає й повертається до вудки.
+        this.from = this.from.x ? this.from : { ...this.hook };
+        const target = { x: tip.x + 4 * s, y: tip.y + 30 * s };
+        this.follow(target, dt, 3.2);
+        this.line = this.hook.y > surf ? 'water' : 'air';
+        B.rodLift = Math.sin(this.pt * 12) * 0.05;
+        if (u >= 1) this.go('idle', rand(0.6, 1.4));
         break;
       }
       case 'bite': {
-        if (!f) return this.go('idle');
-        this.bobberDip = Math.sin(this.pt * 28) * 0.8;
+        if (!f) return this.go('idle', 1);
+        // Поплавок смикається.
+        this.bobberDip = Math.sin(this.pt * 28) * 0.9;
         this.hook.y += Math.sin(this.pt * 30) * 0.6 * s;
-        hang(f);
-        if (this.pt > G.biteSec) {
-          this.from = { ...this.hook };
-          this.go('strike');
-        }
+        if (f.kind === 'shark') this.holdShark(f, g);
+        else hangAt(f);
+        if (u >= 1) this.go('strike', 0.35);
         break;
       }
       case 'strike': {
-        if (!f) return this.go('idle');
-        // Підсікання: різкий ривок вудки вгору.
-        const u = clamp01(this.pt / G.strikeSec);
-        this.rodLift = ease(u);
+        if (!f) return this.go('idle', 1);
+        // Підсікання.
+        B.rodLift = ease(u);
         this.bobberDip = 0;
-        this.hook.y = this.from.y - 24 * s * ease(u);
-        hang(f);
+        if (f.kind === 'shark') {
+          this.holdShark(f, g);
+          if (u >= 1) {
+            this.away = f.x >= g.w * CONFIG.BOAT_X_RATIO ? 1 : -1;
+            this.from = { x: f.x, y: f.y };
+            this.splashIn = 0;
+            this.go('fight', rand(F.sharkFightSec[0], F.sharkFightSec[1]));
+          }
+          break;
+        }
+        this.hook.y -= 18 * s * dt * 3;
+        hangAt(f);
         if (u >= 1) {
-          this.from = { ...this.hook };
-          this.go('reel');
+          if (f.kind === 'ray') this.go('struggle', rand(F.raySec[0], F.raySec[1]));
+          else this.startReel();
         }
         break;
       }
+      case 'struggle': {
+        if (!f) return this.go('idle', 1);
+        // Скат пручається: смикає волосінь у різні боки.
+        B.mood = 'strain';
+        B.rodLift = 0.6;
+        B.rodBend = 0.45 + Math.sin(this.pt * 11) * 0.15;
+        B.lean = -0.12 + Math.sin(this.pt * 9) * 0.05;
+        this.hook.x += Math.sin(this.pt * 7) * 60 * s * dt;
+        this.hook.y += Math.cos(this.pt * 5) * 40 * s * dt;
+        this.line = 'taut';
+        hangAt(f);
+        if (Math.random() < dt * 2) fx.bubbles(f.x, f.y, 2, s);
+        if (u >= 1) this.startReel();
+        break;
+      }
       case 'reel': {
-        if (!f) return this.go('idle');
-        // Витягує рибку з води до кінчика вудки; вудка тремтить.
-        const u = clamp01(this.pt / G.reelSec);
+        if (!f) return this.go('idle', 1);
+        // Витягує рибу з води до кінчика вудки; вудка тремтить.
         const e = ease(u);
         const to = { x: tip.x, y: tip.y + 26 * s + f.displaySize(g) * 0.1 };
-        this.hook.x = this.from.x + (to.x - this.from.x) * e + Math.sin(this.pt * 22) * 3 * s * (1 - u);
-        this.hook.y = this.from.y + (to.y - this.from.y) * e;
-        this.rodLift = 0.85 + Math.sin(this.pt * 26) * 0.08;
-        hang(f);
+        this.hook.x = lerp(this.from.x, to.x, e) + Math.sin(this.pt * 22) * 3 * s * (1 - u);
+        this.hook.y = lerp(this.from.y, to.y, e);
+        B.rodLift = 0.85 + Math.sin(this.pt * 26) * 0.08;
+        B.mood = 'focus';
+        this.line = 'taut';
+        hangAt(f);
+        if (this.hook.y < surf && this.from.y > surf && !this.splashIn) {
+          fx.splash(this.hook.x, surf, s, 0.6);
+          this.splashIn = 1;
+        }
         if (u >= 1) {
           this.from = { x: f.x, y: f.y };
           f.caught = true;
-          f.dismiss(G.landSec);
-          this.go('land');
+          f.dismiss(CONFIG.GOLDEN.landSec);
+          this.go('land', CONFIG.GOLDEN.landSec);
         }
         break;
       }
       case 'land': {
-        if (!f) return this.go('idle');
-        // Рибка перелітає дугою в човен.
-        const u = clamp01(this.pt / G.landSec);
-        f.x = this.from.x + (boat.x - this.from.x) * u;
-        f.y = this.from.y + (boat.y - this.from.y) * u - Math.sin(Math.PI * u) * 50 * s;
-        this.rodLift = Math.max(0.3, this.rodLift - dt * 1.5);
-        this.follow({ x: tip.x, y: tip.y + 26 * s }, dt, 6);
+        if (!f) return this.go('idle', 1);
+        // Риба дугою летить у човен.
+        f.x = lerp(this.from.x, pts.hold.x, u);
+        f.y = lerp(this.from.y, pts.hold.y, u) - Math.sin(Math.PI * u) * 50 * s;
+        B.rodLift = Math.max(0.3, B.rodLift - dt * 1.5);
+        this.line = 'air';
+        this.follow({ x: tip.x + 4 * s, y: tip.y + 30 * s }, dt, 6);
         if (u >= 1) {
           this.onCatch?.(f);
-          this.current = null;
-          this.mood = 'happy';
-          this.go('celebrate');
+          this.fish = null;
+          B.mood = 'happy';
+          this.go('celebrate', CONFIG.GOLDEN.celebrateSec);
         }
         break;
       }
       case 'celebrate': {
-        this.rodLift = Math.max(0, this.rodLift - dt);
-        this.follow(rest, dt, 2);
-        if (this.pt > G.celebrateSec) this.go('idle');
+        B.rodLift = Math.max(0, B.rodLift - dt);
+        this.line = 'air';
+        this.follow({ x: tip.x + 4 * s, y: tip.y + 30 * s }, dt, 6);
+        if (u >= 1) {
+          B.mood = 'normal';
+          this.go('idle', rand(0.8, 1.6));
+        }
+        break;
+      }
+      case 'fight': {
+        if (!f) return this.go('idle', 1);
+        this.fightShark(f, dt, g, t, u);
+        if (u >= 1) this.startYank(f, g, pts, t);
+        break;
+      }
+      case 'yank': {
+        // Pip летить із човна в бік акули й плюхається у воду.
+        const e = u;
+        this.pipPos = {
+          x: lerp(this.from.x, this.to.x, e),
+          y: lerp(this.from.y, this.to.y, e) - Math.sin(Math.PI * e) * 95 * s,
+        };
+        this.pipRot = this.away * e * Math.PI * 1.6;
+        B.mood = 'dizzy';
+        if (u >= 1) {
+          fx.splash(this.pipPos.x, surfaceY(g, this.pipPos.x, t), s, 1.4);
+          fx.bubbles(this.pipPos.x, this.pipPos.y + 20 * s, 6, s);
+          this.from = { ...this.pipPos };
+          this.go('swim', F.swimSec);
+        }
+        break;
+      }
+      case 'swim': {
+        // Pip бовтається у воді й підпливає до човна.
+        const target = { x: pts.pip.x + this.away * 70 * boatScale(g), y: 0 };
+        const x = lerp(this.from.x, target.x, ease(u));
+        const pipH = 64 * boatScale(g);
+        this.pipPos = { x, y: surfaceY(g, x, t) - pipH * 0.06 + Math.sin(t * 3) * 3 * s };
+        this.pipRot = Math.sin(t * 2.2) * 0.15 * (1 - u * 0.5);
+        B.mood = u < 0.55 ? 'dizzy' : 'normal';
+        if (Math.random() < dt * 1.5) fx.bubbles(x, this.pipPos.y + pipH * 0.3, 1, s);
+        if (u >= 1) {
+          this.from = { ...this.pipPos };
+          fx.splash(this.pipPos.x, surfaceY(g, this.pipPos.x, t), s, 0.7);
+          this.go('climb', 0.8);
+        }
+        break;
+      }
+      case 'climb': {
+        // Застрибує назад у човен.
+        const e = ease(u);
+        this.pipPos = {
+          x: lerp(this.from.x, pts.pip.x, e),
+          y: lerp(this.from.y, pts.pip.y, e) - Math.sin(Math.PI * u) * 70 * s,
+        };
+        this.pipRot = lerp(0, -this.away * Math.PI * 2, e);
+        B.mood = 'happy';
+        if (u >= 1) {
+          B.pipOut = false;
+          this.pipRot = 0;
+          B.mood = 'normal';
+          this.hook = { x: tip.x + 4 * s, y: tip.y + 30 * s };
+          this.line = 'air';
+          this.go('idle', rand(1.2, 2));
+        }
         break;
       }
     }
   }
 
-  private go(p: Phase): void {
+  private target = 0;
+
+  private go(p: Phase, dur: number): void {
     this.phase = p;
     this.pt = 0;
+    this.dur = dur;
+    if (p === 'retrieve') this.from = { x: 0, y: 0 };
   }
 
   private follow(p: Point, dt: number, k: number): void {
     const a = Math.min(1, dt * k);
     this.hook.x += (p.x - this.hook.x) * a;
     this.hook.y += (p.y - this.hook.y) * a;
+  }
+
+  /** Золоті рибки чекають неподалік, доки гачок не опиниться у воді. */
+  private updateQueue(g: Geo, t: number): void {
+    this.queue = this.queue.filter((q) => !q.dead && !q.caught && !q.dismissed && q !== this.fish);
+    const s = g.scale;
+    const bx = g.w * CONFIG.BOAT_X_RATIO + g.w * 0.2;
+    const by = g.waterTop + g.waterH * 0.22;
+    this.queue.forEach((q, i) => {
+      const a = t * 0.4 + i * 2.1;
+      q.lure = { x: bx + Math.cos(a) * (50 + i * 25) * s, y: by + Math.sin(a) * 25 * s };
+    });
+  }
+
+  /** Ціль для риби, що пливе до гачка: так, щоб рот опинився біля гачка. */
+  private steerToHook(f: Fish, g: Geo): void {
+    const L = f.displaySize(g);
+    const side = this.hook.x >= f.x ? 1 : -1;
+    f.lure = { x: this.hook.x - side * L * 0.42, y: this.hook.y + (f.kind === 'shark' ? -L * 0.04 : 0) };
+  }
+
+  /** Хто зацікавиться гачком: спершу золота рибка, потім будь-хто поруч. */
+  private pickBiter(dt: number, g: Geo): void {
+    const gold = this.queue.shift();
+    if (gold) {
+      this.lureFish(gold, g);
+      return;
+    }
+    this.checkIn -= dt;
+    if (this.checkIn > 0) return;
+    this.checkIn = F.biteCheckSec;
+    if (Math.random() > F.biteChance) return;
+    const r = F.lureRadius * g.scale;
+    const cands: Fish[] = [];
+    let total = 0;
+    this.ocean.nearby(this.hook.x, this.hook.y, r, (o) => {
+      const w = F.biters[o.kind];
+      if (!w || o.dismissed || o.eaten || o.golden || o.lure || o.hooked || o.state !== 'wander') return;
+      if ((o.x - this.hook.x) ** 2 + (o.y - this.hook.y) ** 2 > r * r) return;
+      cands.push(o);
+      total += w;
+    });
+    let pick = Math.random() * total;
+    for (const o of cands) {
+      pick -= F.biters[o.kind]!;
+      if (pick <= 0) {
+        this.lureFish(o, g);
+        return;
+      }
+    }
+  }
+
+  private lureFish(f: Fish, g: Geo): void {
+    this.fish = f;
+    f.lureT = 0;
+    f.life = Infinity;
+    f.state = 'wander';
+    f.target = null;
+    this.steerToHook(f, g);
+  }
+
+  /** Риба передумала: відпускаємо. */
+  private release(): void {
+    const f = this.fish;
+    if (!f) return;
+    f.lure = null;
+    f.hooked = false;
+    if (!f.golden) f.life = f.age + 15;
+    else this.queue.unshift(f);
+    this.fish = null;
+  }
+
+  private hookFish(f: Fish, g: Geo): void {
+    f.hooked = true;
+    f.lure = null;
+    fx.bubbles(this.hook.x, this.hook.y, 4, g.scale, 0.8);
+    this.go('bite', 0.5);
+  }
+
+  private startReel(): void {
+    this.from = { ...this.hook };
+    this.splashIn = 0;
+    this.go('reel', CONFIG.GOLDEN.reelSec);
+  }
+
+  /** Акула на гачку: гачок у неї в пащі. */
+  private holdShark(f: Fish, g: Geo): void {
+    this.hook.x = f.mouthX(g);
+    this.hook.y = f.y + f.size(g) * 0.04;
+  }
+
+  /** Боротьба: акула тягне геть від човна, смикається; вудка гнеться, човен кренить, Pip упирається. */
+  private fightShark(f: Fish, dt: number, g: Geo, t: number, u: number): void {
+    const s = g.scale;
+    const B = this.boat;
+    const a = this.away;
+    const L = f.size(g);
+    // Ривки.
+    if (Math.random() < dt * 1.4) this.jerk = 1;
+    this.jerk = Math.max(0, this.jerk - dt * 2.5);
+    const tx = Math.max(L * 0.6, Math.min(g.w - L * 0.6, this.from.x + a * (40 + 150 * u) * s + Math.sin(this.pt * 1.7) * 35 * s + a * this.jerk * 30 * s));
+    const ty = Math.max(g.waterTop + L * 0.4, Math.min(g.h - L * 0.3, this.from.y + (20 + 50 * u) * s + Math.sin(this.pt * 2.3) * 28 * s));
+    const px = f.x;
+    const py = f.y;
+    const k = Math.min(1, dt * (2 + this.jerk * 4));
+    f.x += (tx - f.x) * k;
+    f.y += (ty - f.y) * k;
+    const base = f.spec.speed * s;
+    f.dir = a > 0 ? 1 : -1;
+    f.vx = a * base * (1.2 + this.jerk);
+    f.vy = (f.y - py) / Math.max(dt, 1e-3);
+    void px;
+    this.holdShark(f, g);
+    this.line = 'taut';
+
+    B.mood = 'strain';
+    B.rodLift = 0.5;
+    B.rodBend = 0.65 + Math.sin(this.pt * 8) * 0.12 + this.jerk * 0.2;
+    B.tilt += (a * (0.1 + this.jerk * 0.06 + Math.sin(this.pt * 9) * 0.03) - B.tilt) * Math.min(1, dt * 5);
+    B.shiftX += (a * Math.min(40, this.pt * 9) * s - B.shiftX) * Math.min(1, dt * 1.5);
+    B.lean = -a * (0.22 + Math.sin(this.pt * 7) * 0.06) + a * this.jerk * 0.15;
+
+    // Бризки там, де волосінь входить у воду, і бульбашки від акули.
+    this.splashIn -= dt;
+    if (this.splashIn <= 0) {
+      this.splashIn = rand(0.25, 0.45);
+      const tip = this.hook;
+      const sx = lerp(g.w * CONFIG.BOAT_X_RATIO, tip.x, 0.6);
+      fx.splash(sx, surfaceY(g, sx, t), s, 0.35 + this.jerk * 0.4);
+    }
+    if (Math.random() < dt * 3) fx.bubbles(f.mouthX(g), f.y, 2, s);
+  }
+
+  /** Акула зриває волосінь і стягує Pip у воду. */
+  private startYank(f: Fish, g: Geo, pts: BoatPoints, t: number): void {
+    const s = g.scale;
+    f.hooked = false;
+    f.lure = null;
+    f.life = f.age + 40;
+    f.cruiseDir = this.away > 0 ? 1 : -1;
+    f.vx = this.away * f.spec.speed * s * 2.5;
+    this.onEscape?.(f);
+    this.fish = null;
+    this.line = 'none';
+    this.boat.pipOut = true;
+    this.boat.rodBend = 0;
+    this.boat.lean = 0;
+    this.from = { ...pts.pip };
+    const lx = pts.pip.x + this.away * 110 * boatScale(g);
+    this.to = { x: lx, y: surfaceY(g, lx, t) - 64 * boatScale(g) * 0.06 };
+    this.pipPos = { ...this.from };
+    fx.splash(pts.pip.x + this.away * 40 * s, surfaceY(g, pts.pip.x, t), s, 0.8);
+    this.go('yank', 0.9);
   }
 }

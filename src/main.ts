@@ -4,8 +4,9 @@ import { DemoStream, randomTx } from './demo';
 import { Ocean } from './ecosystem';
 import type { Fish } from './fish';
 import { Fisher } from './fishing';
+import { fx } from './fx';
 import { GoldenThreshold } from './golden';
-import { drawBoat, drawLand, drawLineAndHook, drawSky, drawWater, makeGeo, type Geo, type Point } from './scene';
+import { drawBoat, drawLand, drawLineAndHook, drawPipFree, drawSky, drawWater, makeGeo, type BoatPoints, type Geo } from './scene';
 import { loadSprites } from './sprites';
 import { formatUsd, initCatchUi } from './ui';
 
@@ -26,7 +27,7 @@ loadSprites(['pip.png', 'boat.png', 'golden.png', ...KINDS.map((k) => k.sprite)]
 
 let geo: Geo = makeGeo(window.innerWidth, window.innerHeight);
 const ocean = new Ocean();
-const fisher = new Fisher();
+const fisher = new Fisher(ocean);
 const golden = new GoldenThreshold();
 const ui = initCatchUi();
 
@@ -69,8 +70,9 @@ ocean.events.onGolden = (f) => fisher.add(f);
 let catches = 0;
 fisher.onCatch = (f: Fish) => {
   catches++;
-  ui.addCatch(f.tx, catches);
+  ui.addCatch(f.tx, catches, f.golden);
 };
+fisher.onEscape = (f: Fish) => ui.addEscape(f.tx);
 
 /** Додає транзакцію в океан; золота вона чи ні, вирішує поріг за хешем. */
 function addTx(tx: Parameters<Ocean['add']>[0], g: Geo): void {
@@ -102,42 +104,50 @@ let t = 0;
 let frames = 0;
 let fpsTime = 0;
 let workMs = 0;
-let tip: Point = { x: geo.w * CONFIG.BOAT_X_RATIO, y: geo.waterTop * 0.5 };
-let hold: Point = { ...tip };
+const p0 = { x: geo.w * CONFIG.BOAT_X_RATIO, y: geo.waterTop * 0.5 };
+let pts: BoatPoints = { tip: p0, hold: p0, pip: p0 };
 
 function frame(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  tick(dt);
+  requestAnimationFrame(frame);
+}
+
+/** Один кадр симуляції й малювання. */
+function tick(dt: number): void {
   t += dt;
   const t0 = performance.now();
   const g = geo;
 
   for (const tx of demo.tick(dt)) addTx(tx, g);
   // Риболовля рахується від кінчика вудки з минулого кадру: різниця в один кадр непомітна.
-  fisher.update(dt, g, tip, hold, t);
+  fisher.update(dt, g, pts, t);
   ocean.update(dt, g);
+  fx.surface = g.waterTop;
+  fx.update(dt);
 
   drawSky(ctx, g, t);
   drawLand(ctx, g, t);
   drawWater(ctx, g, t);
 
-  // Великі позаду, дрібні попереду; золоті — поверх усіх.
+  // Великі позаду, дрібні попереду; золоті й ті, що на гачку, — поверх усіх.
   const buckets = ocean.buckets;
-  const gold: Fish[] = [];
+  const front: Fish[] = [];
   for (let r = buckets.length - 1; r >= 0; r--) {
     for (const f of buckets[r]) {
-      if (f.golden) gold.push(f);
+      if (f.golden || f.hooked || f.caught || f.lure) front.push(f);
       else f.draw(ctx, g);
     }
   }
-  for (const f of gold) if (!f.caught) f.draw(ctx, g);
+  for (const f of front) if (!f.caught) f.draw(ctx, g);
+  fx.draw(ctx);
 
-  const boat = drawBoat(ctx, g, t, { mood: fisher.mood, rodLift: fisher.rodLift, catches });
-  tip = boat.tip;
-  hold = boat.hold;
-  drawLineAndHook(ctx, g, tip, fisher.hook, t, fisher.bobberDip);
-  // Рибка, що летить у човен, малюється поверх човна.
-  for (const f of gold) if (f.caught) f.draw(ctx, g);
+  pts = drawBoat(ctx, g, t, fisher.boat);
+  drawLineAndHook(ctx, g, pts.tip, fisher.hook, t, fisher.line, fisher.bobberDip);
+  // Риба, що летить у човен, і Pip поза човном — поверх човна.
+  for (const f of front) if (f.caught) f.draw(ctx, g);
+  if (fisher.boat.pipOut) drawPipFree(ctx, g, fisher.pipPos, fisher.pipRot, fisher.boat.mood, t);
 
   workMs += performance.now() - t0;
   if (showFps) {
@@ -151,11 +161,10 @@ function frame(now: number): void {
     }
   }
 
-  requestAnimationFrame(frame);
 }
 
 fpsEl.hidden = !showFps;
 requestAnimationFrame(frame);
 
 // Для налагодження з консолі браузера.
-Object.assign(window, { ocean, fisher, golden });
+Object.assign(window, { ocean, fisher, golden, fx, tick });
