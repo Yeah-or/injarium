@@ -1,174 +1,176 @@
 # Injarium
 
-**Українська** · [English](README.en.md)
+**English** · [Українська](README.uk.md)
 
-Живий ончейн-океан мережі Injective. Кожна транзакція стає рибою, а Pip — зелений паросток у глиняному вазоні —
-ловить «золоті рибки»: транзакції з гарною сумою чи гарним хешем.
+A live on-chain ocean of the Injective network. Every transaction becomes a fish, and Pip, a little green sprout in a
+clay pot, fishes for "golden fish": transactions with a pretty amount or a pretty hash.
 
-**Сайт:** https://yeah-or.github.io/injarium/ · демо: https://yeah-or.github.io/injarium/?demo=1
+**Site:** https://yeah-or.github.io/injarium/ · demo: https://yeah-or.github.io/injarium/?demo=1
 
-- Справжні транзакції Injective mainnet у реальному часі, без бекенду й без гаманців.
-- Наведіть мишку на рибку (на телефоні — торкніться): сума, платформа, відправник і посилання в
-  [Injective Explorer](https://explorer.injective.network/). Клік по рибці відкриває транзакцію.
-- Мови: українська, English, 中文, Español (перемикач угорі ліворуч або `?lang=uk|en|zh|es`).
+- Real Injective mainnet transactions in real time, with no backend and no wallets.
+- Hover a fish (tap it on a phone) to see the amount, platform, sender and a link to
+  [Injective Explorer](https://explorer.injective.network/). Clicking a fish opens its transaction.
+- Languages: English (default), Українська, 中文, Español (switcher at the top left, or `?lang=en|uk|zh|es`).
 
-## Як це працює
+## How it works
 
-| Риба | Демо | Наживо |
+| Fish | Demo | Live |
 |---|---|---|
-| планктон | до $100 | до $1 |
-| мальки | від $100 | від $1 |
-| рибки | від $1k | від $10 |
-| скати | від $10k | від $100 |
-| акули | від $100k | від $1k |
-| кити | від $1M | від $10k |
-| мегалодон (лише спина на дні) | від $100k | від $100k |
+| plankton | under $100 | under $1 |
+| fry | from $100 | from $1 |
+| fish | from $1k | from $10 |
+| rays | from $10k | from $100 |
+| sharks | from $100k | from $1k |
+| whales | from $1M | from $10k |
+| megalodon (only its back, on the bottom) | from $100k | from $100k |
 
-Зараз у мережі тихо (угод від $100 — кілька на годину), тому наживо пороги в 100 разів нижчі
-(`CONFIG.LIVE.usdScale = 0.01`), а риби живуть учетверо довше (`CONFIG.LIVE.lifeScale`). **Сума в підказці, банері
-й журналі завжди справжня** — збільшена лише сама риба. Поставте обидва параметри в 1, щоб повернути пороги з `KINDS`.
+The network is quiet right now (only a few trades of $100+ per hour), so live thresholds are 100× lower
+(`CONFIG.LIVE.usdScale = 0.01`) and fish live 4× longer (`CONFIG.LIVE.lifeScale`). **The amount in the tooltip, banner
+and log is always the real one**: only the fish is bigger. Set both values to 1 to use the thresholds from `KINDS`.
 
-Колір риби — платформа: помаранчевий — Choice, зелений — Sprout Fun, блакитний — Helix, синьо-фіолетовий (колір
-логотипа Injective) — інші.
+Fish color is the platform: orange is Choice, green is Sprout Fun, light blue is Helix, blue-violet (the Injective logo
+color) is everything else.
 
-## Золоті рибки: як перевірити самому
+## Golden fish: check it yourself
 
-Золота рибка — транзакція, красу якої видно очима. Банер улову підсвічує саме те місце, яке зробило її золотою,
-а кнопка веде на цю транзакцію в Explorer. Правила — у `src/beauty.ts`, пороги — у `CONFIG.BEAUTY`.
+A golden fish is a transaction whose beauty you can see with your own eyes. The catch banner highlights exactly the part
+that made it golden, and its button opens that transaction in Explorer. Rules live in `src/beauty.ts`, thresholds in
+`CONFIG.BEAUTY`.
 
-**Гарна сума** — ціла частина суми в доларах, від $100:
+**Pretty amount**: the whole-dollar part of the amount, from $100:
 
-- усі цифри однакові: 777, 5555;
-- 4+ однакові цифри поспіль: 15555;
-- кругла сума: 1000, 50000;
-- сходинка з 4+ цифр: 1234, 98765;
-- дзеркальна з 5+ цифр: 12321;
-- візерунок, що повторюється: 4545, 7878.
+- all digits the same: 777, 5555;
+- 4+ identical digits in a row: 15555;
+- a round amount: 1000, 50000;
+- a staircase of 4+ digits: 1234, 98765;
+- a mirrored amount of 5+ digits: 12321;
+- a repeating pattern: 4545, 7878.
 
-**Гарний хеш** — хеш транзакції (64 шістнадцяткові символи, без `0x`):
+**Pretty hash**: the transaction hash (64 hex characters, without `0x`):
 
-- 5+ однакових символів поспіль: `…77777…`;
-- 4+ однакових символи на самому початку чи в кінці: `0000…`, `…ffff`;
-- сходинка з 6+ символів: `012345`, `abcdef`, `fedcba`.
+- 5+ identical characters in a row: `…77777…`;
+- 4+ identical characters at the very start or end: `0000…`, `…ffff`;
+- a staircase of 6+ characters: `012345`, `abcdef`, `fedcba`.
 
-**Скільки їх.** Для випадкового хеша шанс ≈ 0,15% (5 поспіль ≈ 0,09%, 4 з краю ≈ 0,05%). Наживо приходить
-~0,4 транзакції й угоди за секунду (~36 тис. на добу, грудень 2026), тож це **близько 50 золотих рибок на добу**.
-Гарних сум від $100 зараз майже немає. Між двома золотими рибками щонайменше 15 с (`BEAUTY.minGapSec`).
+**How many.** For a random hash the chance is ≈ 0.15% (5 in a row ≈ 0.09%, 4 at an edge ≈ 0.05%). Live, about
+0.4 transactions and trades arrive per second (~36k per day, December 2026), which gives **about 50 golden fish per
+day**. Pretty amounts of $100+ are rare right now. There are at least 15 s between two golden fish (`BEAUTY.minGapSec`).
 
-**Як перевірити:** відкрийте посилання з банера чи журналу — хеш в Explorer збігається з підсвіченим. Сума в доларах —
-це кількість токенів × ціна на спот-ринках Injective у момент транзакції (стейблкоїни — $1).
+**How to verify:** open the link from the banner or the log. The hash in Explorer matches the highlighted one. The dollar
+amount is the token amount × the price on Injective spot markets at that moment (stablecoins count as $1).
 
-**Угоди на біржі** не мають власного хеша: біржа зводить їх у кінці блоку. Тому сайт знаходить транзакцію, якою
-трейдер подав ордер у тому самому блоці (за субакаунтом, через Explorer API), веде посилання на неї й перевіряє
-красу саме її хеша. Якщо транзакцію не знайдено, посилання веде на блок, а золотою угода може стати лише за сумою.
+**Exchange trades** have no hash of their own: the exchange matches them at the end of the block. So the site finds the
+transaction the trader used to place the order in the same block (by subaccount, via the Explorer API), links to it and
+checks the beauty of that hash. If the transaction isn't found, the link goes to the block and the trade can only become
+golden by its amount.
 
-## Живі дані
+## Live data
 
-Браузер напряму слухає публічний Indexer API Injective (mainnet, gRPC-web) через `@injectivelabs/sdk-ts`; адреси
-серверів — з офіційного `@injectivelabs/networks`.
+The browser talks directly to the public Injective Indexer API (mainnet, gRPC-web) through `@injectivelabs/sdk-ts`.
+Server addresses come from the official `@injectivelabs/networks`.
 
-- **Потоки:** усі транзакції (`IndexerGrpcExplorerStreamV2.streamTransactions`) і угоди спот та деривативів
-  (`streamTrades`, лише сторона taker, щоб угода не рахувалась двічі).
-- **Що стає рибою:** перекази (`MsgSend`, `MsgMultiSend`), IBC і Peggy, виклики контрактів із коштами (свопи),
-  EVM-транзакції, угоди на біржі. Оракули, ордери без виконання, голосування — ні.
-- **Ціни:** `/api/chronos/v1/spot/market_summary_all` раз на хвилину. Токен без ціни стає планктоном.
-- **Платформа:** Choice — CosmWasm-контракти з міткою «Choice …» і EVM-контракти Choice; Sprout Fun — EVM-контракти
-  лаунчпаду (адреси перевірені в мережі); Helix — угоди з адресою отримувача комісії, яку ставить helixapp.com
-  (це спільна адреса біржі, тож наближення).
-- **Запасне демо:** якщо API недоступний чи потік замовк, сайт сам вмикає демо з жовтою позначкою «демо».
-  Наживо горить зелена «наживо». У демо суми вигадані, посилань немає.
+- **Streams:** all transactions (`IndexerGrpcExplorerStreamV2.streamTransactions`) and spot and derivatives trades
+  (`streamTrades`, taker side only, so a trade isn't counted twice).
+- **What becomes a fish:** transfers (`MsgSend`, `MsgMultiSend`), IBC and Peggy transfers, contract calls with funds
+  (swaps), EVM transactions and exchange trades. Oracles, unfilled orders and votes don't.
+- **Prices:** `/api/chronos/v1/spot/market_summary_all`, refreshed every minute. A token without a price becomes plankton.
+- **Platform:** Choice is CosmWasm contracts labelled "Choice …" plus Choice EVM contracts; Sprout Fun is the launchpad
+  EVM contracts (addresses verified on-chain); Helix is trades with the fee recipient address that helixapp.com sets
+  (it is a shared exchange address, so this is an approximation).
+- **Fallback demo:** if the API is down or the stream goes silent, the site switches to the demo with a yellow "demo"
+  badge. Live, a green "live" badge is shown. In the demo, amounts are made up and there are no links.
 
-## Риболовля, улов, мегалодон
+## Fishing, catch log, megalodon
 
-- Pip закидає вудку на різну глибину. Клюнути може будь-яка риба поруч (крім планктону й китів); золота пливе
-  до гачка першою. Якщо клюне акула, Pip 5–10 с бореться, а потім вона стягує його у воду.
-- **Улов** праворуч угорі — за останні 24 години; зберігається в браузері між візитами (`GOLDEN.logWindowHours`).
-- **Мегалодон:** транзакція від $100k (без зниження порогів). Видно лише спину й плавці на дні: пропливає за 7 с,
-  за 5 с повертається назад. Не частіше, ніж раз на 90 с (`CONFIG.MEGALODON`).
-- Мальки пливуть зграями; розмір зграї — від 3 до 14, залежно від кількості риб (`BEHAVIOR.school`).
+- Pip casts the line at different depths. Any nearby fish can bite (except plankton and whales), and a golden fish swims
+  to the hook first. If a shark bites, Pip fights it for 5–10 s and then gets pulled into the water.
+- **Catch log** (top right) covers the last 24 hours and is kept in the browser between visits (`GOLDEN.logWindowHours`).
+- **Megalodon:** a transaction of $100k+ (no lowered thresholds). Only its back and fins show on the bottom: it crosses
+  in 7 s and comes back 5 s later. At most once every 90 s (`CONFIG.MEGALODON`).
+- Fry swim in schools of 3 to 14, depending on how many fish there are (`BEHAVIOR.school`).
 
-## Запуск локально
+## Run locally
 
-Потрібен Node.js 20.19+ або 22.12+.
+Requires Node.js 20.19+ or 22.12+.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Відкрийте http://localhost:5173/injarium/ (наживо) або http://localhost:5173/injarium/?demo=1 (демо).
-Збірка: `npm run build` (результат у `dist/`).
+Open http://localhost:5173/injarium/ (live) or http://localhost:5173/injarium/?demo=1 (demo).
+Build with `npm run build` (output in `dist/`).
 
-**Деплой:** кожен push у `main` запускає GitHub Actions (`.github/workflows/deploy.yml`), який збирає сайт і
-публікує його на GitHub Pages за кілька хвилин.
+**Deploy:** every push to `main` runs GitHub Actions (`.github/workflows/deploy.yml`), which builds the site and
+publishes it to GitHub Pages within a few minutes.
 
-## Свій арт
+## Your own art
 
-Покладіть PNG у `public/assets/` і зробіть push — спрайт замінить намальовану заглушку. Сайт вантажить лише файли,
-що лежать у папці під час збірки (без помилок 404); у `npm run dev` новий файл підхоплюється одразу.
+Put PNG files into `public/assets/` and push: the sprite replaces the drawn placeholder. The site only loads files that
+are in the folder at build time (no 404 errors); with `npm run dev` a new file is picked up right away.
 
-| Файл | Що це |
+| File | What it is |
 |---|---|
-| `pip.png` | Pip (без вазона) |
-| `pot.png` | вазон |
-| `plankton.png` | планктон |
-| `fry.png` | мальки |
-| `fish-1.png` | рибки |
-| `ray.png` | скати |
-| `shark.png` | акули |
-| `whale.png` | кити |
-| `golden.png` | золота рибка |
+| `pip.png` | Pip (without the pot) |
+| `pot.png` | the pot |
+| `plankton.png` | plankton |
+| `fry.png` | fry |
+| `fish-1.png` | fish |
+| `ray.png` | rays |
+| `shark.png` | sharks |
+| `whale.png` | whales |
+| `golden.png` | golden fish |
 
-- Риби дивляться праворуч, фон прозорий. Розмір довільний: спрайт масштабується до ширини заглушки зі збереженням
-  пропорцій. Добре виглядає ширина 2× від `size` у `KINDS` (наприклад, 240 px для акули).
-- **Варіанти:** `fish-1.png`, `fish-2.png`, `fish-3.png`… — кожна рибка випадково отримує один (працює для будь-якого
-  файлу з номером у кінці).
-- Спрайт не перефарбовується в колір платформи: колір видно лише на заглушках.
+- Fish face right on a transparent background. Any size works: the sprite is scaled to the placeholder's width, keeping
+  its proportions. A width of 2× the `size` in `KINDS` looks good (for example, 240 px for a shark).
+- **Variants:** `fish-1.png`, `fish-2.png`, `fish-3.png`… Each fish randomly gets one of them (works for any file
+  name ending in a number).
+- Sprites aren't recolored to the platform color: the color only shows on placeholders.
 
-## Налаштування
+## Settings
 
-Усі числа, ліміти, швидкості й кольори — у [`src/config.ts`](src/config.ts). Тексти всіма мовами — у
+All numbers, limits, speeds and colors are in [`src/config.ts`](src/config.ts). Texts in every language are in
 [`src/i18n.ts`](src/i18n.ts).
 
-| Що | Де в `src/config.ts` |
+| What | Where in `src/config.ts` |
 |---|---|
-| Пороги, розміри, швидкості риб | `KINDS` |
-| Наживо: масштаб порогів, тривалість життя, платформи | `LIVE` |
-| Правила краси й частота золотих | `BEAUTY` |
-| Риболовля, банер, журнал | `FISHING`, `GOLDEN` |
-| Поведінка: зграї, хижаки, ліміти | `BEHAVIOR`, `LIMITS` |
-| Мегалодон | `MEGALODON` |
-| Кольори платформ і сцени | `SOURCES`, `colors` |
-| Плавність (автоматична якість) | `QUALITY` |
+| Fish thresholds, sizes, speeds | `KINDS` |
+| Live mode: threshold scale, lifetime, platforms | `LIVE` |
+| Beauty rules and golden fish rate | `BEAUTY` |
+| Fishing, banner, log | `FISHING`, `GOLDEN` |
+| Behavior: schools, predators, limits | `BEHAVIOR`, `LIMITS` |
+| Megalodon | `MEGALODON` |
+| Platform and scene colors | `SOURCES`, `colors` |
+| Smoothness (automatic quality) | `QUALITY` |
 
-**Параметри адреси:** `?demo=1` демо · `?lang=en` мова · `?fps=1` лічильник fps · `?q=0…4` фіксована якість ·
-`?stress=1` учетверо більше транзакцій · `?gold=5` у демо золота раз на ~5 с · `?mega=1` мегалодон одразу.
+**URL parameters:** `?demo=1` demo · `?lang=uk` language · `?fps=1` fps counter · `?q=0…4` fixed quality ·
+`?stress=1` 4× more transactions · `?gold=5` a golden fish every ~5 s in the demo · `?mega=1` megalodon right away.
 
-## Плавність і телефони
+## Smoothness and phones
 
-Сайт сам стежить за кадрами: якщо вони повільні, спершу знижує чіткість полотна, потім кількість істот, і повертає
-якість, коли стане швидше. На ноутбуці кадр займає 3–6 мс навіть під навантаженням `?stress=1` (~580 істот), тобто
-з запасом для 60 fps. Полотно бере справжню висоту вікна телефона й перебудовується при повороті екрана.
+The site watches its own frame times: if frames are slow, it first lowers canvas sharpness, then the number of
+creatures, and restores quality once things speed up. On a laptop a frame takes 3–6 ms even under `?stress=1`
+(~580 creatures), well within 60 fps. The canvas uses the real height of the phone window and rebuilds on rotation.
 
-## Структура
+## Structure
 
 ```
 src/
-  main.ts        головний цикл, банери, джерело даних
-  live.ts        живий потік Injective (транзакції, угоди, ціни, платформи)
-  tradeTx.ts     пошук транзакції ордера для угоди на біржі
-  demo.ts        демо-потік
-  beauty.ts      правила краси (золоті рибки)
-  ecosystem.ts   океан: зграї, хижаки, ліміти
-  fish.ts        риби й заглушки
-  fishing.ts     Pip і риболовля
-  megalodon.ts   мегалодон
-  scene.ts       небо, острів, вода, вазон, Pip
-  tooltip.ts     підказка над рибкою
-  ui.ts          банер улову, журнал, легенда
-  i18n.ts        переклади
-  sprites.ts     PNG-спрайти з public/assets/
-  config.ts      усі налаштування
+  main.ts        main loop, banners, data source
+  live.ts        live Injective stream (transactions, trades, prices, platforms)
+  tradeTx.ts     finds the order transaction for an exchange trade
+  demo.ts        demo stream
+  beauty.ts      beauty rules (golden fish)
+  ecosystem.ts   the ocean: schools, predators, limits
+  fish.ts        fish and placeholders
+  fishing.ts     Pip and fishing
+  megalodon.ts   megalodon
+  scene.ts       sky, island, water, pot, Pip
+  tooltip.ts     the tooltip over a fish
+  ui.ts          catch banner, log, legend
+  i18n.ts        translations
+  sprites.ts     PNG sprites from public/assets/
+  config.ts      all settings
 ```
 
-Без гаманців, ключів і нагород: сайт лише читає публічні дані.
+No wallets, keys or rewards: the site only reads public data.

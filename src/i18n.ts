@@ -1,11 +1,11 @@
 // Мови сайту: українська, англійська, китайська, іспанська.
-// Мова береться з ?lang=, потім із вибору користувача (localStorage), потім із мови браузера.
+// Основна мова — англійська. Інша береться з ?lang= або з вибору користувача (localStorage).
 
-export const LANGS = ['uk', 'en', 'zh', 'es'] as const;
+export const LANGS = ['en', 'uk', 'zh', 'es'] as const;
 export type Lang = (typeof LANGS)[number];
 
 /** Назва мови в перемикачі. */
-export const LANG_NAMES: Record<Lang, string> = { uk: 'УКР', en: 'EN', zh: '中文', es: 'ES' };
+export const LANG_NAMES: Record<Lang, string> = { en: 'EN', uk: 'УКР', zh: '中文', es: 'ES' };
 /** Локаль для часу й чисел. */
 export const LOCALES: Record<Lang, string> = { uk: 'uk-UA', en: 'en-US', zh: 'zh-CN', es: 'es-ES' };
 
@@ -260,10 +260,7 @@ function detect(): Lang {
   } catch {
     /* приватний режим */
   }
-  for (const l of navigator.languages ?? [navigator.language]) {
-    const base = l.toLowerCase().split('-')[0];
-    if (isLang(base)) return base;
-  }
+  // Англійська — основна мова; інші вмикаються перемикачем або ?lang=.
   return 'en';
 }
 
@@ -272,7 +269,7 @@ const listeners: (() => void)[] = [];
 
 /** Переклад за ключем; {name} у тексті замінюються значеннями з vars. */
 export function t(key: Key, vars?: Record<string, string | number>): string {
-  let s = DICTS[lang][key] ?? uk[key];
+  let s = DICTS[lang][key] ?? en[key];
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s;
 }

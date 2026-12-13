@@ -1,17 +1,20 @@
 <!doctype html>
-<html lang="uk">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#4AA0E2" />
     <title>Injarium</title>
+    <meta name="description" content="A live on-chain ocean of Injective: every transaction becomes a fish, and Pip catches the golden ones." />
+    <meta property="og:title" content="Injarium" />
+    <meta property="og:description" content="A live on-chain ocean of Injective: every transaction becomes a fish, and Pip catches the golden ones." />
   </head>
   <body>
     <canvas id="ocean"></canvas>
     <div id="hud">
       <span class="title">Injarium</span>
-      <span id="demo-badge" class="badge" hidden>демо</span>
+      <span id="demo-badge" class="badge" hidden>demo</span>
       <label class="lang"><span id="lang-label" aria-hidden="true"></span><select id="lang"></select></label>
       <span id="fps" class="fps" hidden></span>
     </div>
@@ -33,29 +36,29 @@
               <stop offset="1" stop-color="#F0A818" />
             </linearGradient>
           </defs>
-          <!-- хвіст -->
+          <!-- tail -->
           <path d="M10 13 L2.5 5.5 Q1.5 13 2.5 20.5 Z" fill="url(#gf-fin)" stroke="#111" stroke-width="1.6" stroke-linejoin="round" />
           <path d="M8 13 L4 9 M8 13 L4 17" stroke="#C97F08" stroke-width="0.9" stroke-linecap="round" />
-          <!-- спинний плавець -->
+          <!-- dorsal fin -->
           <path d="M15 7 Q16.5 -0.5 24 0.6 Q27.5 1.6 28 5.4 Z" fill="url(#gf-fin)" stroke="#111" stroke-width="1.5" stroke-linejoin="round" />
           <path d="M19 5 L20 1.6 M22.5 4.6 L23.6 1.4" stroke="#C97F08" stroke-width="0.9" stroke-linecap="round" />
-          <!-- тіло -->
+          <!-- body -->
           <path d="M9 13 Q14 4.5 25 4.8 Q36 5.5 38 13 Q36 20.5 25 21.2 Q14 21.5 9 13 Z" fill="url(#gf-body)" stroke="#111" stroke-width="1.7" stroke-linejoin="round" />
-          <!-- луска -->
+          <!-- scales -->
           <path d="M17 9.5 q2 3.5 0 7 M21.5 8.6 q2.2 4.4 0 8.8 M26 8.4 q2 4.6 0 9.2" fill="none" stroke="#D98C0B" stroke-width="0.9" stroke-linecap="round" opacity="0.8" />
-          <!-- грудний плавець -->
+          <!-- pectoral fin -->
           <path d="M24 14.5 q3 1 4 4 q-3.4 0.2 -5 -2.2" fill="#FFB52E" stroke="#111" stroke-width="1.1" stroke-linejoin="round" />
-          <!-- відблиск -->
+          <!-- shine -->
           <path d="M14 10.5 Q19 6.6 27 7" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity="0.85" />
-          <!-- зябра, око, рот -->
+          <!-- gill, eye, mouth -->
           <path d="M30.5 8.8 q-1.8 4.2 0 8.4" fill="none" stroke="#B87405" stroke-width="1" stroke-linecap="round" />
           <circle cx="33.4" cy="11" r="2.3" fill="#111" />
           <circle cx="34.2" cy="10.2" r="0.8" fill="#fff" />
           <path d="M36.6 15 q-1 0.9 -2 0.4" fill="none" stroke="#111" stroke-width="1" stroke-linecap="round" />
-          <!-- іскорка -->
+          <!-- sparkle -->
           <path class="spark" d="M37 1.5 l0.8 2 2 0.8 -2 0.8 -0.8 2 -0.8 -2 -2 -0.8 2 -0.8 Z" fill="#FFF6C8" stroke="#111" stroke-width="0.6" />
         </svg>
-        <span data-i18n="log.toggle">Улов</span>
+        <span data-i18n="log.toggle">Catch</span>
         <span id="catch-count" class="count">0</span>
       </button>
       <div id="catch-body">
