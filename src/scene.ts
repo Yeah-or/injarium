@@ -774,7 +774,7 @@ export function drawBoat(ctx: CanvasRenderingContext2D, g: Geo, t: number, st: B
 
     // Логотип Injective на боці вазона: біла емблема на кружечку кольору логотипа.
     const br = Math.min(potH * 0.25, botW * 0.32);
-    drawInjectiveBadge(ctx, 0, bodyTop + br * 1.2, br, s);
+    drawInjectiveBadge(ctx, 0, bodyTop + br * 1.55, br, s);
 
     // Вінце.
     ctx.beginPath();
