@@ -106,10 +106,8 @@ mega.onAppear = (tx) => showBanner(tr('banner.mega'), tx, 'mega');
 // ---------- Золоті рибки ----------
 
 ocean.events.onGolden = (f) => fisher.add(f);
-let catches = 0;
 fisher.onCatch = (f: Fish) => {
-  catches++;
-  ui.addCatch(f.tx, catches, f.golden);
+  ui.addCatch(f.tx, f.golden);
 };
 fisher.onEscape = (f: Fish) => ui.addEscape(f.tx);
 

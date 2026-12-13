@@ -106,13 +106,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
   box-shadow: 0 2px 0 #111; cursor: pointer;
 }
 #catch-toggle .count { background: #111; color: #FFE7A3; border-radius: 999px; padding: 2px 7px; min-width: 10px; text-align: center; }
-#catch-toggle .fishicon {
-  width: 16px; height: 10px; background: #FFC83D; border: 1.5px solid #111; border-radius: 50% 40% 40% 50%; position: relative;
-}
-#catch-toggle .fishicon::after {
-  content: ''; position: absolute; right: -7px; top: 0; border-left: 6px solid #111;
-  border-top: 4px solid transparent; border-bottom: 4px solid transparent;
-}
+#catch-toggle .fishicon { width: 30px; height: 20px; display: block; flex: none; overflow: visible; margin: -3px 0; }
+#catch-toggle .fishicon .spark { transform-origin: 37px 4.5px; animation: spark 2.4s ease-in-out infinite; }
+@keyframes spark { 0%, 60%, 100% { transform: scale(0.4); opacity: 0; } 75% { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #catch-toggle .fishicon .spark { animation: none; opacity: 0; } }
 #catch-toggle.bump { animation: bump 0.5s cubic-bezier(.2,1.6,.4,1); }
 @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
 #catch-log { display: flex; flex-direction: column; align-items: flex-end; }
@@ -122,11 +119,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
   backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
 }
 #catch-log.open #catch-body { display: block; }
+#catch-body .window { margin: 0 0 4px; font-size: 12px; font-weight: 700; color: #FFE7A3; }
 #catch-body .odds { margin: 0 0 6px; font-size: 11px; opacity: 0.7; }
 #catch-body .empty { margin: 4px 0; font-size: 12px; opacity: 0.8; }
 #catch-body .empty[hidden] { display: none; }
 #catch-list { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; }
-#catch-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; padding: 5px 0; border-top: 1px solid rgba(234,247,239,0.12); align-items: baseline; }
+#catch-list li { display: grid; grid-template-columns: auto auto 1fr auto; gap: 8px; padding: 5px 0; border-top: 1px solid rgba(234,247,239,0.12); align-items: baseline; }
 #catch-list li:first-child { border-top: 0; }
 #catch-list .time { opacity: 0.6; font-size: 11px; font-variant-numeric: tabular-nums; }
 #catch-list .sum { font-weight: 700; color: #FFD66B; }

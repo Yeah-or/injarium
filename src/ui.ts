@@ -70,7 +70,7 @@ function time(ms: number): string {
 }
 
 export interface CatchUi {
-  addCatch(tx: Tx, total: number, golden: boolean): void;
+  addCatch(tx: Tx, golden: boolean): void;
   addEscape(tx: Tx): void;
   setRules(demo: boolean): void;
 }
@@ -128,20 +128,56 @@ export function initCatchUi(): CatchUi {
   const empty = document.getElementById('catch-empty')!;
   let timer = 0;
   let demoRules = false;
-  /** Історія журналу, щоб перемалювати її іншою мовою. */
-  const rows: { tx: Tx; kind: 'gold' | 'fish' | 'escape' }[] = [];
+  /**
+   * Улов за останні 24 години: зберігається в браузері (localStorage) між візитами,
+   * старші записи зникають самі. Живий і демо-улов зберігаються окремо.
+   */
+  type Row = { tx: Tx; kind: 'gold' | 'fish' | 'escape'; at: number };
+  const WINDOW_MS = CONFIG.GOLDEN.logWindowHours * 3600_000;
+  let rows: Row[] = [];
+  const storeKey = () => (demoRules ? 'injarium.catches.demo' : 'injarium.catches');
+  const save = () => {
+    try {
+      localStorage.setItem(storeKey(), JSON.stringify(rows));
+    } catch {
+      /* приватний режим або немає місця */
+    }
+  };
+  const load = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(storeKey()) ?? '[]');
+      rows = Array.isArray(v) ? (v as Row[]).filter((r) => r && r.tx && typeof r.at === 'number') : [];
+    } catch {
+      rows = [];
+    }
+  };
+  /** Прибирає записи, старші за 24 години, і перемальовує лічильник і список. */
+  const refresh = () => {
+    const from = Date.now() - WINDOW_MS;
+    const before = rows.length;
+    rows = rows.filter((r) => r.at >= from);
+    if (rows.length !== before) save();
+    count.textContent = String(rows.filter((r) => r.kind !== 'escape').length);
+    list.textContent = '';
+    empty.hidden = rows.length > 0;
+    for (const r of rows.slice(-CONFIG.GOLDEN.logSize)) renderRow(r);
+  };
   const texts = () => {
     empty.textContent = t('log.empty');
+    windowEl.textContent = t('log.window');
     odds.textContent = `${t('log.rules')}${demoRules ? ` · ${t('demo')}` : ''}`;
+    toggle.title = t('log.window');
     initLegend();
   };
+  const windowEl = document.getElementById('catch-window')!;
   texts();
   onLangChange(() => {
     texts();
     hide();
-    list.textContent = '';
-    for (const r of rows) renderRow(r.tx, r.kind);
+    refresh();
   });
+  // Раз на хвилину відкидаємо улов, якому вже більше доби.
+  window.setInterval(refresh, 60_000);
 
   toggle.addEventListener('click', () => {
     const open = log.classList.toggle('open');
@@ -199,16 +235,15 @@ export function initCatchUi(): CatchUi {
     timer = window.setTimeout(hide, CONFIG.GOLDEN.bannerSec * 1000);
   }
 
-  function addRow(tx: Tx, kind: 'gold' | 'fish' | 'escape'): void {
-    rows.push({ tx, kind });
-    if (rows.length > CONFIG.GOLDEN.logSize) rows.shift();
-    renderRow(tx, kind);
+  function addRow(tx: Tx, kind: Row['kind']): void {
+    rows.push({ tx, kind, at: Date.now() });
+    save();
+    refresh();
   }
 
-  function renderRow(tx: Tx, kind: 'gold' | 'fish' | 'escape'): void {
-    empty.hidden = true;
+  function renderRow({ tx, kind, at }: Row): void {
     const li = el('li', kind);
-    li.append(sourceDot(tx), el('span', 'time', time(tx.time)));
+    li.append(sourceDot(tx), el('span', 'time', time(at)));
     const label = kind === 'escape' ? `🦈 ${t('log.escaped')} ` : kind === 'gold' ? '★ ' : '';
     li.append(el('span', 'sum', `${label}${formatUsd(tx.usd)} ${tx.token}`));
     const url = explorerUrl(tx);
@@ -222,7 +257,6 @@ export function initCatchUi(): CatchUi {
       li.append(el('span', 'hash', t('demo')));
     }
     list.prepend(li);
-    while (list.children.length > CONFIG.GOLDEN.logSize) list.lastElementChild!.remove();
   }
 
   return {
@@ -230,8 +264,7 @@ export function initCatchUi(): CatchUi {
       showBanner(tx, true);
       addRow(tx, 'escape');
     },
-    addCatch(tx, total, golden) {
-      count.textContent = String(total);
+    addCatch(tx, golden) {
       if (golden) showBanner(tx);
       addRow(tx, golden ? 'gold' : 'fish');
       toggle.classList.remove('bump');
@@ -241,6 +274,8 @@ export function initCatchUi(): CatchUi {
     setRules(demo) {
       demoRules = demo;
       texts();
+      load();
+      refresh();
     },
   };
 }

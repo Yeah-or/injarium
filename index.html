@@ -21,11 +21,45 @@
     <div id="fish-tip" role="tooltip" hidden></div>
     <aside id="catch-log" data-i18n-aria="log.aria">
       <button id="catch-toggle" type="button" aria-expanded="false" aria-controls="catch-body">
-        <span class="fishicon" aria-hidden="true"></span>
+        <svg class="fishicon" viewBox="0 0 40 26" aria-hidden="true">
+          <defs>
+            <linearGradient id="gf-body" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#FFF4B8" />
+              <stop offset="0.45" stop-color="#FFC83D" />
+              <stop offset="1" stop-color="#E89A10" />
+            </linearGradient>
+            <linearGradient id="gf-fin" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#FFE27A" />
+              <stop offset="1" stop-color="#F0A818" />
+            </linearGradient>
+          </defs>
+          <!-- хвіст -->
+          <path d="M10 13 L2.5 5.5 Q1.5 13 2.5 20.5 Z" fill="url(#gf-fin)" stroke="#111" stroke-width="1.6" stroke-linejoin="round" />
+          <path d="M8 13 L4 9 M8 13 L4 17" stroke="#C97F08" stroke-width="0.9" stroke-linecap="round" />
+          <!-- спинний плавець -->
+          <path d="M15 7 Q16.5 -0.5 24 0.6 Q27.5 1.6 28 5.4 Z" fill="url(#gf-fin)" stroke="#111" stroke-width="1.5" stroke-linejoin="round" />
+          <path d="M19 5 L20 1.6 M22.5 4.6 L23.6 1.4" stroke="#C97F08" stroke-width="0.9" stroke-linecap="round" />
+          <!-- тіло -->
+          <path d="M9 13 Q14 4.5 25 4.8 Q36 5.5 38 13 Q36 20.5 25 21.2 Q14 21.5 9 13 Z" fill="url(#gf-body)" stroke="#111" stroke-width="1.7" stroke-linejoin="round" />
+          <!-- луска -->
+          <path d="M17 9.5 q2 3.5 0 7 M21.5 8.6 q2.2 4.4 0 8.8 M26 8.4 q2 4.6 0 9.2" fill="none" stroke="#D98C0B" stroke-width="0.9" stroke-linecap="round" opacity="0.8" />
+          <!-- грудний плавець -->
+          <path d="M24 14.5 q3 1 4 4 q-3.4 0.2 -5 -2.2" fill="#FFB52E" stroke="#111" stroke-width="1.1" stroke-linejoin="round" />
+          <!-- відблиск -->
+          <path d="M14 10.5 Q19 6.6 27 7" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity="0.85" />
+          <!-- зябра, око, рот -->
+          <path d="M30.5 8.8 q-1.8 4.2 0 8.4" fill="none" stroke="#B87405" stroke-width="1" stroke-linecap="round" />
+          <circle cx="33.4" cy="11" r="2.3" fill="#111" />
+          <circle cx="34.2" cy="10.2" r="0.8" fill="#fff" />
+          <path d="M36.6 15 q-1 0.9 -2 0.4" fill="none" stroke="#111" stroke-width="1" stroke-linecap="round" />
+          <!-- іскорка -->
+          <path class="spark" d="M37 1.5 l0.8 2 2 0.8 -2 0.8 -0.8 2 -0.8 -2 -2 -0.8 2 -0.8 Z" fill="#FFF6C8" stroke="#111" stroke-width="0.6" />
+        </svg>
         <span data-i18n="log.toggle">Улов</span>
         <span id="catch-count" class="count">0</span>
       </button>
       <div id="catch-body">
+        <p id="catch-window" class="window"></p>
         <p id="catch-odds" class="odds"></p>
         <p id="catch-empty" class="empty"></p>
         <ol id="catch-list"></ol>
