@@ -1,3 +1,6 @@
+import type { Source } from './config';
+import type { Beauty } from './beauty';
+
 /** Транзакція, яка стає рибою. */
 export interface Tx {
   hash: string;
@@ -7,6 +10,10 @@ export interface Tx {
   from: string;
   /** Час у мс (Date.now()). */
   time: number;
+  /** Де зроблена (колір риби). */
+  source: Source;
+  /** Чим гарна, якщо це золота рибка. */
+  beauty?: Beauty | null;
   /** Вигадана транзакція з демо-режиму. */
   demo?: boolean;
 }

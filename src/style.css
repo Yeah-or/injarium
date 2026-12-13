@@ -117,3 +117,67 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
 #catch-list li.escape .sum { color: #B9C6D3; }
 #catch-banner.escape { background: #D8E2EC; color: #1E2A38; }
 #catch-banner.escape .close { color: #1E2A38; }
+
+/* Колір платформи. */
+.src-dot {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 50%;
+  border: 1.5px solid #111;
+  margin-right: 0.4em;
+  vertical-align: -0.05em;
+  flex: none;
+}
+.src-dot.gold { background: radial-gradient(circle at 35% 35%, #FFF0B0, #FFC83D 60%); }
+
+#legend {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(10, 40, 80, 0.55);
+  color: #EAF7FF;
+  font-size: 12px;
+  pointer-events: none;
+  z-index: 2;
+}
+#legend .item { display: inline-flex; align-items: center; white-space: nowrap; }
+@media (max-width: 699px) {
+  #legend { font-size: 11px; left: 8px; bottom: 8px; }
+  #catch-banner.show ~ #legend { opacity: 0; }
+}
+
+/* Краса в банері золотої рибки. */
+#catch-banner .why { font-size: 13px; font-weight: 600; opacity: 0.85; margin: 2px 0 4px; }
+#catch-banner .beauty { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+#catch-banner .beauty.hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  background: rgba(0, 0, 0, 0.08);
+  border-radius: 8px;
+  padding: 4px 8px;
+  margin-bottom: 4px;
+  word-break: break-all;
+}
+#catch-banner .sum .beauty { display: inline; }
+#catch-banner mark {
+  background: linear-gradient(180deg, #FFF6C8, #FFC83D);
+  color: #111;
+  border: 1.5px solid #111;
+  border-radius: 6px;
+  padding: 0 3px;
+  box-shadow: 0 0 10px rgba(255, 200, 61, 0.9);
+  animation: shine 1.2s ease-in-out infinite alternate;
+}
+@keyframes shine {
+  from { box-shadow: 0 0 4px rgba(255, 200, 61, 0.6); }
+  to { box-shadow: 0 0 14px rgba(255, 230, 120, 1); }
+}
+@media (prefers-reduced-motion: reduce) { #catch-banner mark { animation: none; } }
+#catch-banner .cents { opacity: 0.55; font-size: 0.8em; }

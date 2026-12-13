@@ -323,7 +323,7 @@ export class Fisher {
         const target = { x: pts.pip.x + this.away * 70 * boatScale(g), y: 0 };
         const x = lerp(this.from.x, target.x, ease(u));
         const pipH = 64 * boatScale(g);
-        this.pipPos = { x, y: surfaceY(g, x, t) - pipH * 0.06 + Math.sin(t * 3) * 3 * s };
+        this.pipPos = { x, y: surfaceY(g, x, t) - pipH * 0.24 + Math.sin(t * 3) * 3 * s };
         this.pipRot = Math.sin(t * 2.2) * 0.15 * (1 - u * 0.5);
         B.mood = u < 0.55 ? 'dizzy' : 'normal';
         if (Math.random() < dt * 1.5) fx.bubbles(x, this.pipPos.y + pipH * 0.3, 1, s);
@@ -518,7 +518,7 @@ export class Fisher {
     this.boat.lean = 0;
     this.from = { ...pts.pip };
     const lx = pts.pip.x + this.away * 110 * boatScale(g);
-    this.to = { x: lx, y: surfaceY(g, lx, t) - 64 * boatScale(g) * 0.06 };
+    this.to = { x: lx, y: surfaceY(g, lx, t) - 64 * boatScale(g) * 0.24 };
     this.pipPos = { ...this.from };
     fx.splash(pts.pip.x + this.away * 40 * s, surfaceY(g, pts.pip.x, t), s, 0.8);
     this.go('yank', 0.9);

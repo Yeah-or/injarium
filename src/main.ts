@@ -5,7 +5,7 @@ import { Ocean } from './ecosystem';
 import type { Fish } from './fish';
 import { Fisher } from './fishing';
 import { fx } from './fx';
-import { GoldenThreshold } from './golden';
+import { findBeauty } from './beauty';
 import { drawBoat, drawLand, drawLineAndHook, drawPipFree, drawSky, drawWater, makeGeo, type BoatPoints, type Geo } from './scene';
 import { loadSprites } from './sprites';
 import { formatUsd, initCatchUi } from './ui';
@@ -23,12 +23,11 @@ const demoBadge = document.getElementById('demo-badge')!;
 const fpsEl = document.getElementById('fps')!;
 const whaleBanner = document.getElementById('whale-banner')!;
 
-loadSprites(['pip.png', 'boat.png', 'golden.png', ...KINDS.map((k) => k.sprite)]);
+loadSprites(['pip.png', 'pot.png', 'golden.png', ...KINDS.map((k) => k.sprite)]);
 
 let geo: Geo = makeGeo(window.innerWidth, window.innerHeight);
 const ocean = new Ocean();
 const fisher = new Fisher(ocean);
-const golden = new GoldenThreshold();
 const ui = initCatchUi();
 
 function resize(): void {
@@ -74,20 +73,24 @@ fisher.onCatch = (f: Fish) => {
 };
 fisher.onEscape = (f: Fish) => ui.addEscape(f.tx);
 
-/** Додає транзакцію в океан; золота вона чи ні, вирішує поріг за хешем. */
+/** Додає транзакцію в океан. Гарна сума чи гарний хеш роблять рибку золотою (не частіше, ніж раз на minGapSec). */
+let lastGold = -Infinity;
 function addTx(tx: Parameters<Ocean['add']>[0], g: Geo): void {
-  ocean.add(tx, g, { golden: golden.isGolden(tx.hash) });
+  const b = findBeauty(tx);
+  const golden = !!b && t - lastGold >= CONFIG.BEAUTY.minGapSec;
+  if (golden) {
+    lastGold = t;
+    tx.beauty = b;
+  }
+  ocean.add(tx, g, { golden });
 }
 
 // ---------- Джерело даних ----------
 
 // Живий потік Injective з'явиться на етапі 4; поки що завжди демо.
-const demo = new DemoStream(stress ? 4 : 1);
+const demo = new DemoStream(stress ? 4 : 1, goldEvery);
 demoBadge.hidden = false;
-// У демо N24 рахуємо з темпу демо-потоку так, щоб золота рибка була раз на goldEvery секунд.
-const demoRate = (CONFIG.DEMO.txPerSec + CONFIG.DEMO.planktonPerSec) * (stress ? 4 : 1);
-golden.set(CONFIG.GOLDEN_PER_DAY, CONFIG.GOLDEN_PER_DAY * goldEvery * demoRate);
-ui.setOdds(golden.oneIn, true);
+ui.setRules(true);
 
 // Під час старту показуємо всіх шість категорій, щоб океан не був порожнім. Золотих серед них немає.
 const warm = { silent: true };
@@ -147,7 +150,7 @@ function tick(dt: number): void {
   drawLineAndHook(ctx, g, pts.tip, fisher.hook, t, fisher.line, fisher.bobberDip);
   // Риба, що летить у човен, і Pip поза човном — поверх човна.
   for (const f of front) if (f.caught) f.draw(ctx, g);
-  if (fisher.boat.pipOut) drawPipFree(ctx, g, fisher.pipPos, fisher.pipRot, fisher.boat.mood, t);
+  if (fisher.boat.pipOut) drawPipFree(ctx, g, fisher.pipPos, fisher.pipRot, fisher.boat.mood, t, fisher.phase === 'swim');
 
   workMs += performance.now() - t0;
   if (showFps) {
@@ -167,4 +170,4 @@ fpsEl.hidden = !showFps;
 requestAnimationFrame(frame);
 
 // Для налагодження з консолі браузера.
-Object.assign(window, { ocean, fisher, golden, fx, tick });
+Object.assign(window, { ocean, fisher, fx, tick, findBeauty });

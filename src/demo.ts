@@ -1,5 +1,6 @@
 // Режим симуляції: випадкові транзакції для розробки й як запасний варіант.
-import { CONFIG, KINDS, type Kind } from './config';
+import { makePrettyHash, makePrettySum } from './beauty';
+import { CONFIG, KINDS, type Kind, type Source } from './config';
 import type { Tx } from './types';
 
 const HEX = '0123456789ABCDEF';
@@ -36,6 +37,25 @@ function randomUsd(kind: Kind): number {
   return Math.exp(Math.log(lo) + Math.random() * (Math.log(hi) - Math.log(lo)));
 }
 
+function pickSource(): Source {
+  const w = CONFIG.DEMO.sources;
+  const keys = Object.keys(w) as Source[];
+  let r = Math.random() * keys.reduce((a, k) => a + w[k], 0);
+  for (const k of keys) {
+    r -= w[k];
+    if (r <= 0) return k;
+  }
+  return 'other';
+}
+
+/** Гарна транзакція для демо: гарна сума або гарний хеш. */
+export function prettyTx(): Tx {
+  const tx = randomTx(Math.random() < 0.7 ? 'fish' : 'fry');
+  if (Math.random() < 0.5) tx.usd = makePrettySum();
+  else tx.hash = makePrettyHash(tx.hash);
+  return tx;
+}
+
 export function randomTx(kind: Kind = pickKind()): Tx {
   const tokens = CONFIG.DEMO.tokens;
   return {
@@ -43,6 +63,7 @@ export function randomTx(kind: Kind = pickKind()): Tx {
     usd: Math.round(randomUsd(kind) * 100) / 100,
     token: tokens[(Math.random() * tokens.length) | 0],
     from: randomAddress(),
+    source: pickSource(),
     time: Date.now(),
     demo: true,
   };
@@ -53,10 +74,14 @@ export class DemoStream {
   private readonly k: number;
   private nextFish: number;
   private nextPlankton: number;
+  private nextGold: number;
+  private readonly goldEvery: number;
 
   /** k — множник частоти (для стрес-тесту). */
-  constructor(k = 1) {
+  constructor(k = 1, goldEvery: number = CONFIG.DEMO.goldenEverySec) {
     this.k = k;
+    this.goldEvery = goldEvery;
+    this.nextGold = gap(1 / goldEvery) * 0.5;
     this.nextFish = gap(CONFIG.DEMO.txPerSec * k);
     this.nextPlankton = gap(CONFIG.DEMO.planktonPerSec * k);
   }
@@ -67,6 +92,11 @@ export class DemoStream {
     while (this.nextFish <= 0) {
       out.push(randomTx());
       this.nextFish += gap(CONFIG.DEMO.txPerSec * this.k);
+    }
+    this.nextGold -= dt;
+    if (this.nextGold <= 0) {
+      out.push(prettyTx());
+      this.nextGold = gap(1 / this.goldEvery);
     }
     this.nextPlankton -= dt;
     while (this.nextPlankton <= 0) {

@@ -1,5 +1,7 @@
 // Усі числа й налаштування проєкту живуть тут.
 
+export type Source = 'choice' | 'sprout' | 'helix' | 'other';
+
 export type Kind = 'plankton' | 'fry' | 'fish' | 'ray' | 'shark' | 'whale';
 
 export interface KindSpec {
@@ -33,8 +35,33 @@ export const KINDS: KindSpec[] = [
 ];
 
 export const CONFIG = {
-  /** Скільки золотих рибок у середньому за добу (живий режим). */
-  GOLDEN_PER_DAY: 50,
+  /**
+   * Де зроблена транзакція — від цього залежить колір риби.
+   * Акули й кити зберігають свій вигляд, але спина в них відтінена кольором платформи.
+   */
+  SOURCES: {
+    choice: { label: 'Choice', color: '#FF8A3D', accent: '#FFD3AE' },
+    sprout: { label: 'Sprout Fun', color: '#3BD97A', accent: '#C9F7DA' },
+    helix: { label: 'Helix', color: '#2747B0', accent: '#9DB2EE' },
+    other: { label: 'Інші', color: '#9B5DE5', accent: '#E0CCF8' },
+  } as Record<Source, { label: string; color: string; accent: string }>,
+
+  /**
+   * Золота рибка — транзакція з гарною сумою (777, 5555, 1234, 10000, 12321, 4545…)
+   * або гарним хешем (6+ однакових символів поспіль, 012345 / abcdef, 00000 на початку чи в кінці).
+   * Щоб океан не засипало золотом, між двома золотими рибками щонайменше minGapSec секунд.
+   */
+  BEAUTY: {
+    /** Найменша сума в $, на яку дивимось (ціла частина від 3 цифр). */
+    minUsd: 100,
+    /** Скільки однакових символів поспіль у хеші вважається гарним. */
+    hashRun: 6,
+    /** Те саме для початку чи кінця хеша. */
+    hashEdgeRun: 5,
+    /** Довжина «сходинки» в хеші: 012345, abcdef, fedcba… */
+    hashStraight: 6,
+    minGapSec: 15,
+  },
 
   /** Посилання на транзакцію в офіційному Injective Explorer. */
   EXPLORER_TX_URL: 'https://explorer.injective.network/transaction/{hash}',
@@ -193,8 +220,10 @@ export const CONFIG = {
   SCALE: { refWidth: 1400, refHeight: 900, min: 0.45, max: 1.4 },
 
   DEMO: {
-    /** У демо золота рибка з'являється в середньому раз на стільки секунд (поріг рахується з цього). */
+    /** У демо гарна транзакція (золота рибка) з'являється в середньому раз на стільки секунд. */
     goldenEverySec: 40,
+    /** Частка транзакцій кожної платформи в демо. */
+    sources: { choice: 0.3, sprout: 0.2, helix: 0.3, other: 0.2 } as Record<Source, number>,
     /** Середня кількість транзакцій-риб за секунду (усе, крім планктону). */
     txPerSec: 2,
     /** Середня кількість дрібних транзакцій до $100 (планктон) за секунду. */
@@ -231,10 +260,13 @@ export const CONFIG = {
     blush: '#EE9A9A',
     mouth: '#4A1414',
     tongue: '#D9575B',
-    boat: '#A0622D',
-    boatDark: '#7A4A20',
-    boatRim: '#C2803F',
-    boatInside: '#5A3414',
+    // Глиняний вазон, у якому плаває Pip.
+    pot: '#D9744A',
+    potDark: '#B4562F',
+    potRim: '#E88D5E',
+    potLight: '#F6B48C',
+    potBand: '#FFF1DC',
+    soil: '#5B3A20',
     /** Напівпрозора вода перед підводною частиною човна. */
     sharkBack: '#6F8092',
     sharkBelly: '#F1F4F7',

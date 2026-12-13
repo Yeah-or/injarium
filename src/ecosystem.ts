@@ -408,7 +408,7 @@ export class Ocean {
     prey.eatenBy = p;
     prey.dismiss(p.kind === 'shark' ? B.sharkEatSec : B.eatenFadeSec);
     p.biteT = 0;
-    if (prey.kind !== 'plankton') fx.bite(p.mouthX(g), p.y, prey.spec.color, g.scale, p.kind === 'shark');
+    if (prey.kind !== 'plankton') fx.bite(p.mouthX(g), p.y, prey.look.color, g.scale, p.kind === 'shark');
     if (prey.kind === 'plankton') this.eatenPlankton++;
     else this.eatenFish++;
     if (grow) p.grow = Math.min(B.growMax, p.grow + (p.kind === 'whale' ? B.growPerGulp : B.growPerMeal));

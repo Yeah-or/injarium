@@ -12,6 +12,35 @@ export const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 const B = CONFIG.BEHAVIOR;
 
+/** Вигляд конкретної риби: кольори її виду, перефарбовані під платформу транзакції. */
+export type Look = KindSpec & { back?: string; belly?: string };
+
+function hexRgb(h: string): [number, number, number] {
+  const n = parseInt(h.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** Суміш двох кольорів: k = 0 — перший, 1 — другий. */
+export function mix(a: string, b: string, k: number): string {
+  const x = hexRgb(a);
+  const y = hexRgb(b);
+  const c = x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0'));
+  return `#${c.join('')}`;
+}
+
+function lookFor(spec: KindSpec, tx: Tx): Look {
+  const src = CONFIG.SOURCES[tx.source] ?? CONFIG.SOURCES.other;
+  switch (spec.kind) {
+    case 'shark':
+      // Акула лишається сірою, але відтінена кольором платформи.
+      return { ...spec, color: mix(spec.color, src.color, 0.3), back: mix(CONFIG.colors.sharkBack, src.color, 0.5) };
+    case 'whale':
+      return { ...spec, color: mix(spec.color, src.color, 0.35), back: mix(CONFIG.colors.whaleBack, src.color, 0.5) };
+    default:
+      return { ...spec, color: src.color, accent: src.accent };
+  }
+}
+
 export type FishState = 'wander' | 'chase' | 'flee';
 
 
@@ -49,6 +78,8 @@ export class Fish {
   dismissed = false;
   /** Риба з'їдена: швидко зменшується й тьмяніє. */
   eaten = false;
+  /** Кольори саме цієї риби (за платформою транзакції). */
+  look: Look;
   /** Золота рибка: її не можна з'їсти, вона пливе до гачка Pip. */
   golden = false;
   /** Приманка: куди пливе риба, яку зацікавив гачок Pip (або місце очікування для золотої). */
@@ -91,6 +122,7 @@ export class Fish {
   constructor(tx: Tx, g: Geo, startAge = 0, near?: { x: number; y: number; dir?: 1 | -1; spread: number }) {
     this.tx = tx;
     this.spec = kindFor(tx.usd);
+    this.look = lookFor(this.spec, tx);
     this.rank = KINDS.indexOf(this.spec);
     const [d0, d1] = this.spec.depth;
     if (near) {
@@ -382,8 +414,7 @@ export class Fish {
         ctx.restore();
         return;
       }
-      const colors = CONFIG.PLANKTON_COLORS;
-      ctx.fillStyle = colors[Math.floor((this.phase / (Math.PI * 2)) * colors.length) % colors.length];
+      ctx.fillStyle = this.phase > Math.PI ? this.look.accent : this.look.color;
       ctx.globalAlpha = a * 0.22 * pulse;
       ctx.beginPath();
       ctx.arc(x, y, size * 0.9, 0, Math.PI * 2);
@@ -415,7 +446,7 @@ export class Fish {
       const sq = 1 + Math.sin(this.beat) * 0.04 * Math.min(1, this.effort);
       ctx.scale(sq, 2 - sq);
       drawSprite(ctx, img, size);
-    } else drawCreature(ctx, this.spec, size, g.scale, this.anim());
+    } else drawCreature(ctx, this.look, size, g.scale, this.anim());
     ctx.restore();
     this.drawBubbles(ctx);
   }
@@ -715,7 +746,7 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   fill(spec.color);
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = C.sharkBack;
+  ctx.fillStyle = (spec as Look).back ?? C.sharkBack;
   ctx.fillRect(-L * 0.3, -L * 0.3, L * 0.4, L * 0.22);
   ctx.restore();
   stroke(ctx, L, scale);
@@ -727,14 +758,14 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   P.q(0.05, -0.2, -0.07, -0.34);
   P.q(-0.05, -0.22, -0.08, -0.12);
   ctx.closePath();
-  fill(C.sharkBack);
+  fill((spec as Look).back ?? C.sharkBack);
   stroke(ctx, L, scale);
   ctx.beginPath();
   P.m(-0.2, -0.085);
   P.q(-0.24, -0.11, -0.28, -0.15);
   P.q(-0.27, -0.1, -0.28, -0.06);
   ctx.closePath();
-  fill(C.sharkBack);
+  fill((spec as Look).back ?? C.sharkBack);
   stroke(ctx, L, scale);
 
   // Черевний і анальний плавці (позаду, під тілом).
@@ -764,7 +795,7 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   ctx.save();
   pec();
   ctx.clip();
-  ctx.fillStyle = C.sharkBack;
+  ctx.fillStyle = (spec as Look).back ?? C.sharkBack;
   ctx.beginPath();
   ctx.moveTo(0, -L * 0.02);
   ctx.bezierCurveTo(-L * 0.02, L * 0.07, -L * 0.08, L * 0.15, -L * 0.2, L * 0.22);
@@ -794,7 +825,7 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   body();
   ctx.clip();
   // Темна спина з м'якою межею й білий живіт (контрзатінення, як у справжніх акул).
-  ctx.fillStyle = C.sharkBack;
+  ctx.fillStyle = (spec as Look).back ?? C.sharkBack;
   ctx.beginPath();
   P.m(0.55, -0.02);
   P.q(0.3, -0.06, 0.05, -0.055);
@@ -923,7 +954,7 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   fill(spec.color);
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = C.whaleBack;
+  ctx.fillStyle = (spec as Look).back ?? C.whaleBack;
   ctx.fillRect(-L * 0.25, -L * 0.25, L * 0.3, L * 0.23);
   ctx.restore();
   stroke(ctx, L * 1.4, scale);
@@ -935,7 +966,7 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   P.q(-0.17, -0.2, -0.24, -0.205);
   P.q(-0.2, -0.16, -0.22, -0.12);
   ctx.closePath();
-  fill(C.whaleBack);
+  fill((spec as Look).back ?? C.whaleBack);
   stroke(ctx, L * 1.4, scale);
 
   // Довгий грудний плавець, як у горбатого кита: виходить з-під тіла, гребе повільно навколо кореня.
@@ -991,7 +1022,7 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   body();
   ctx.clip();
   // Темніша спина.
-  ctx.fillStyle = C.whaleBack;
+  ctx.fillStyle = (spec as Look).back ?? C.whaleBack;
   ctx.beginPath();
   P.m(0.55, -0.07);
   P.q(0.25, -0.1, -0.05, -0.07);

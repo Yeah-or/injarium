@@ -207,9 +207,46 @@ function pipBodyPath(ctx: CanvasRenderingContext2D, w: number, h: number): void 
 export type PipMood = 'normal' | 'focus' | 'happy' | 'strain' | 'dizzy';
 
 /** Малює Pip у локальних координатах: центр тіла в (0,0), висота тіла h. */
-export function drawPip(ctx: CanvasRenderingContext2D, h: number, scale: number, t: number, mood: PipMood = 'normal'): void {
+export function drawPip(
+  ctx: CanvasRenderingContext2D,
+  h: number,
+  scale: number,
+  t: number,
+  mood: PipMood = 'normal',
+  /** Ручки й ніжки (видно, коли Pip поза горщиком): arm — наскільки підняті ручки (рад), leg — розмах ніжок. */
+  limbs?: { arm: number; armR?: number; leg: number },
+): void {
   const w = h * 1.0;
   const lw = Math.max(1.5, CONFIG.outline.width * scale * 1.15);
+
+  if (limbs) {
+    // Ручки: короткі округлі, виростають з боків трохи нижче середини; корінь ховається під тілом.
+    for (const sgn of [-1, 1]) {
+      const lift = sgn < 0 ? limbs.arm : limbs.armR ?? limbs.arm;
+      ctx.save();
+      ctx.translate(sgn * w * 0.43, h * 0.1);
+      ctx.rotate(sgn * (0.55 - lift));
+      ctx.beginPath();
+      ctx.ellipse(sgn * w * 0.12, 0, w * 0.16, w * 0.085, 0, 0, Math.PI * 2);
+      ctx.fillStyle = C.pip;
+      ctx.fill();
+      outline(ctx, scale, 1.05);
+      ctx.restore();
+    }
+    // Ніжки: маленькі лапки знизу, по черзі бовтаються.
+    for (const sgn of [-1, 1]) {
+      const k = sgn * limbs.leg;
+      ctx.save();
+      ctx.translate(sgn * w * 0.18, h * 0.42);
+      ctx.rotate(k * 0.5);
+      ctx.beginPath();
+      ctx.ellipse(sgn * w * 0.03, h * 0.1, w * 0.12, h * 0.1, sgn * 0.25, 0, Math.PI * 2);
+      ctx.fillStyle = C.pipShade;
+      ctx.fill();
+      outline(ctx, scale, 1.05);
+      ctx.restore();
+    }
+  }
 
   // Коротке стебло: чорний контур, усередині зелене.
   const stemTop = -h * 0.57;
@@ -439,7 +476,7 @@ export function boatScale(g: Geo): number {
 }
 
 /** Pip поза човном (летить або плаває). Нижня частина у воді видна крізь напівпрозору воду. */
-export function drawPipFree(ctx: CanvasRenderingContext2D, g: Geo, p: Point, rot: number, mood: PipMood, t: number): void {
+export function drawPipFree(ctx: CanvasRenderingContext2D, g: Geo, p: Point, rot: number, mood: PipMood, t: number, swim = false): void {
   const s = boatScale(g);
   const pipH = 64 * s;
   ctx.save();
@@ -447,7 +484,13 @@ export function drawPipFree(ctx: CanvasRenderingContext2D, g: Geo, p: Point, rot
   ctx.rotate(rot);
   const img = sprite('pip.png');
   if (img) drawSprite(ctx, img, pipH * 1.1);
-  else drawPip(ctx, pipH, s, t, mood);
+  else {
+    // У повітрі розмахує ручками й дриґає ніжками; у воді гребе по черзі.
+    const limbs = swim
+      ? { arm: 0.5 + Math.sin(t * 7) * 0.6, armR: 0.5 + Math.sin(t * 7 + Math.PI) * 0.6, leg: Math.sin(t * 9) * 0.5 }
+      : { arm: 1.5 + Math.sin(t * 21) * 0.45, armR: 1.5 + Math.sin(t * 21 + 1.3) * 0.45, leg: Math.sin(t * 17) * 0.7 };
+    drawPip(ctx, pipH, s, t, mood, limbs);
+  }
   ctx.restore();
   const x0 = p.x - pipH;
   const x1 = p.x + pipH;
@@ -478,43 +521,48 @@ export function drawPipFree(ctx: CanvasRenderingContext2D, g: Geo, p: Point, rot
   ctx.globalAlpha = 1;
 }
 
-/** Малює човен із Pip і вудкою. Повертає кінчик вудки й місце в човні (у координатах екрана). */
+/** Малює вазон із Pip і вудкою (сам вазон плаває). Повертає кінчик вудки й місце у вазоні (у координатах екрана). */
 export function drawBoat(ctx: CanvasRenderingContext2D, g: Geo, t: number, st: BoatState = calmBoat): BoatPoints {
   // Pip — головний герой, тому на малих екранах він зменшується повільніше за риб.
   const s = boatScale(g);
   const x = g.w * CONFIG.BOAT_X_RATIO + st.shiftX;
-  const hullW = 140 * s;
-  const hullH = 34 * s;
+  /** Виліт вудки (як і раніше, від центру). */
+  const reach = 140 * s;
+  const potW = 100 * s;
+  const potH = 64 * s;
+  const rimH = 16 * s;
+  const rimW = potW * 1.14;
+  const botW = potW * 0.7;
   const pipH = 64 * s;
-  // Човен осідає у воду: CONFIG.BOAT_DRAFT — частка висоти борту під водою.
-  const top = -hullH * 0.75;
-  const bot = hullH * 0.35;
+  // Вазон осідає у воду: CONFIG.BOAT_DRAFT — частка висоти під водою.
+  const top = -potH * 0.55;
+  const bot = potH * 0.45;
   const y = surfaceY(g, x, t) - (bot - (bot - top) * CONFIG.BOAT_DRAFT);
-  const tilt = Math.sin(t * 0.9) * 0.035 + st.tilt;
+  // Круглий вазон гойдається трохи сильніше за човен.
+  const tilt = Math.sin(t * 0.9) * 0.05 + Math.sin(t * 1.7) * 0.015 + st.tilt;
 
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt);
 
-  const boatImg = sprite('boat.png');
+  const potImg = sprite('pot.png');
 
-  // Внутрішня частина човна, видна над бортом позаду Pip.
-  if (!boatImg) {
+  // Земля у вазоні, видна над вінцем позаду Pip.
+  if (!potImg) {
     ctx.beginPath();
-    ctx.ellipse(0, top, hullW * 0.47, hullH * 0.2, 0, 0, Math.PI * 2);
-    ctx.fillStyle = C.boatInside;
+    ctx.ellipse(0, top + rimH * 0.2, rimW * 0.44, rimH * 0.42, 0, 0, Math.PI * 2);
+    ctx.fillStyle = C.soil;
     ctx.fill();
     outline(ctx, s, 1);
   }
 
-  // Pip: обличчя над бортом, низ тіла захований у човні.
-  const pipX = -hullW * 0.08;
+  // Pip: обличчя над вінцем, низ тіла сидить у землі.
+  const pipX = 0;
   const hop = st.mood === 'happy' ? Math.abs(Math.sin(t * 9)) * pipH * 0.12 : 0;
-  const pipY = top - pipH * 0.3 - hop;
+  const pipY = top - pipH * 0.28 - hop;
   const pipImg = sprite('pip.png');
   if (!st.pipOut) {
     ctx.save();
-    // Нахиляється навколо низу тіла (у човні).
     ctx.translate(pipX, pipY + pipH * 0.4);
     ctx.rotate(st.lean);
     ctx.translate(0, -pipH * 0.4);
@@ -523,30 +571,29 @@ export function drawBoat(ctx: CanvasRenderingContext2D, g: Geo, t: number, st: B
     ctx.restore();
   }
 
-  // Вудка й лапка ЗА бортом: над краєм човна видно лише верх лапки й саму вудку.
+  // Вудка й лапка ЗА вінцем: над краєм видно лише верх лапки й саму вудку.
   const lift = Math.max(-1, Math.min(1, st.rodLift));
   const bend = Math.max(0, Math.min(1, st.rodBend));
   const lean = st.pipOut ? 0 : st.lean;
   const handX = pipX + pipH * 0.36 + Math.sin(lean) * pipH * 0.4;
-  // Лапка ледь визирає з-за борту.
   const handY = top - pipH * 0.035;
   let tipX: number;
   let tipY: number;
   ctx.lineCap = 'round';
   if (st.pipOut) {
-    // Вудка лежить у човні.
-    tipX = hullW * 0.66;
-    tipY = top - hullH * 0.55;
+    // Вудка стирчить із вазона.
+    tipX = reach * 0.55;
+    tipY = top - potH * 0.75;
     ctx.beginPath();
-    ctx.moveTo(-hullW * 0.3, top + hullH * 0.1);
+    ctx.moveTo(-potW * 0.1, top + rimH * 0.4);
     ctx.lineTo(tipX, tipY);
   } else {
     // Замах назад (lift < 0), підсікання (lift > 0) і вигин під вагою риби.
     const back = Math.max(0, -lift);
     const up = Math.max(0, lift);
-    tipX = hullW * (0.62 - 0.16 * up - 0.75 * back) + bend * hullW * 0.12;
+    tipX = reach * (0.62 - 0.16 * up - 0.75 * back) + bend * reach * 0.12;
     tipY = top - pipH * (1.1 + 0.32 * up + 0.1 * back) + bend * pipH * 0.85;
-    const cx = handX + (tipX - handX) * 0.55 - bend * hullW * 0.05;
+    const cx = handX + (tipX - handX) * 0.55 - bend * reach * 0.05;
     const cy = handY + (tipY - handY) * 0.75 - pipH * 0.25 - bend * pipH * 0.15;
     ctx.beginPath();
     ctx.moveTo(handX - pipH * 0.1, handY + pipH * 0.1);
@@ -566,91 +613,111 @@ export function drawBoat(ctx: CanvasRenderingContext2D, g: Geo, t: number, st: B
     outline(ctx, s, 0.95);
   }
 
-  // Корпус човна.
-  if (boatImg) {
+  // Сам вазон.
+  if (potImg) {
     ctx.save();
     ctx.translate(0, (top + bot) / 2);
-    drawSprite(ctx, boatImg, hullW * 1.05);
+    drawSprite(ctx, potImg, rimW * 1.02);
     ctx.restore();
   } else {
-    const hull = () => {
+    const bodyTop = top + rimH * 0.85;
+    const r = potH * 0.12;
+    const body = () => {
       ctx.beginPath();
-      ctx.moveTo(-hullW * 0.52, top - hullH * 0.08);
-      ctx.lineTo(hullW * 0.52, top - hullH * 0.08);
-      ctx.bezierCurveTo(hullW * 0.48, bot * 0.6, hullW * 0.36, bot, hullW * 0.22, bot);
-      ctx.lineTo(-hullW * 0.22, bot);
-      ctx.bezierCurveTo(-hullW * 0.36, bot, -hullW * 0.48, bot * 0.6, -hullW * 0.52, top - hullH * 0.08);
+      ctx.moveTo(-potW / 2, bodyTop);
+      ctx.lineTo(potW / 2, bodyTop);
+      ctx.lineTo(botW / 2 + r * 0.2, bot - r);
+      ctx.quadraticCurveTo(botW / 2, bot, botW / 2 - r, bot);
+      ctx.lineTo(-botW / 2 + r, bot);
+      ctx.quadraticCurveTo(-botW / 2, bot, -botW / 2 - r * 0.2, bot - r);
       ctx.closePath();
     };
-    hull();
-    ctx.fillStyle = C.boat;
+    body();
+    ctx.fillStyle = C.pot;
     ctx.fill();
     ctx.save();
-    hull();
+    body();
     ctx.clip();
-    // Темніше днище.
-    ctx.fillStyle = C.boatDark;
+    // Тінь праворуч і під вінцем, світла смуга ліворуч.
+    ctx.fillStyle = C.potDark;
     ctx.beginPath();
-    ctx.ellipse(0, bot + hullH * 0.05, hullW * 0.5, hullH * 0.32, 0, 0, Math.PI * 2);
+    ctx.ellipse(potW * 0.42, (bodyTop + bot) / 2, potW * 0.2, potH * 0.7, -0.12, 0, Math.PI * 2);
     ctx.fill();
-    // Дошки.
-    ctx.strokeStyle = C.boatDark;
-    ctx.lineWidth = Math.max(1, 2 * s);
-    for (const py of [-0.32, 0.02]) {
-      ctx.beginPath();
-      ctx.moveTo(-hullW * 0.6, hullH * py);
-      ctx.quadraticCurveTo(0, hullH * (py + 0.08), hullW * 0.6, hullH * py);
-      ctx.stroke();
-    }
-    // Світлий планшир зверху.
-    ctx.fillStyle = C.boatRim;
-    ctx.fillRect(-hullW * 0.6, top - hullH * 0.1, hullW * 1.2, hullH * 0.22);
+    ctx.fillRect(-potW, bodyTop, potW * 2, rimH * 0.35);
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = C.potLight;
     ctx.beginPath();
-    ctx.moveTo(-hullW * 0.6, top + hullH * 0.12);
-    ctx.lineTo(hullW * 0.6, top + hullH * 0.12);
-    ctx.strokeStyle = CONFIG.outline.color;
-    ctx.lineWidth = Math.max(1, 1.6 * s);
+    ctx.ellipse(-potW * 0.3, (bodyTop + bot) / 2, potW * 0.06, potH * 0.32, 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    // Намальована хвиляста смужка, як на керамічному вазоні.
+    const by = bodyTop + (bot - bodyTop) * 0.42;
+    ctx.beginPath();
+    for (let i = 0; i <= 24; i++) {
+      const px = -potW / 2 + (potW * i) / 24;
+      const py = by + Math.sin((i / 24) * Math.PI * 6) * potH * 0.035;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = C.potBand;
+    ctx.lineWidth = Math.max(2, 3.2 * s);
     ctx.stroke();
     ctx.restore();
-    hull();
+    body();
+    outline(ctx, s, 1.2);
+
+    // Вінце.
+    ctx.beginPath();
+    ctx.roundRect(-rimW / 2, top, rimW, rimH, rimH * 0.35);
+    ctx.fillStyle = C.potRim;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = C.potDark;
+    ctx.fillRect(-rimW / 2, top + rimH * 0.72, rimW, rimH);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(-rimW * 0.42, top + rimH * 0.2, rimW * 0.3, rimH * 0.16);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.roundRect(-rimW / 2, top, rimW, rimH, rimH * 0.35);
     outline(ctx, s, 1.2);
   }
 
   const cos = Math.cos(tilt);
   const sin = Math.sin(tilt);
   const tip = { x: x + tipX * cos - tipY * sin, y: y + tipX * sin + tipY * cos };
-  const hx = hullW * 0.25;
+  const hx = potW * 0.2;
   const hy = top;
   const hold = { x: x + hx * cos - hy * sin, y: y + hx * sin + hy * cos };
   const pip = { x: x + pipX * cos - pipY * sin, y: y + pipX * sin + pipY * cos };
   ctx.restore();
 
-  // Вода перед човном: підводна частина видна крізь напівпрозору воду.
-  const x0 = x - hullW * 0.62;
-  const x1 = x + hullW * 0.62;
+  // Вода перед вазоном: підводна частина видна крізь напівпрозору воду.
+  const x0 = x - rimW * 0.62;
+  const x1 = x + rimW * 0.62;
   const step = 4;
   ctx.beginPath();
   ctx.moveTo(x0, surfaceY(g, x0, t));
   for (let xx = x0 + step; xx <= x1; xx += step) ctx.lineTo(xx, surfaceY(g, xx, t));
   ctx.lineTo(x1, surfaceY(g, x1, t));
-  ctx.lineTo(x1, y + bot + hullH * 0.5);
-  ctx.lineTo(x0, y + bot + hullH * 0.5);
+  ctx.lineTo(x1, y + bot + potH * 0.2);
+  ctx.lineTo(x0, y + bot + potH * 0.2);
   ctx.closePath();
   ctx.fillStyle = C.waterFront;
   ctx.fill();
-  // Лінія поверхні поверх човна.
+  // Лінія поверхні поверх вазона.
   ctx.beginPath();
   ctx.moveTo(x0, surfaceY(g, x0, t));
   for (let xx = x0 + step; xx <= x1; xx += step) ctx.lineTo(xx, surfaceY(g, xx, t));
   ctx.strokeStyle = C.surface;
   ctx.lineWidth = Math.max(2, 3 * g.scale);
   ctx.stroke();
-  // Піна біля бортів.
+  // Піна біля стінок.
   ctx.strokeStyle = C.foam;
   ctx.lineWidth = Math.max(1.5, 2.2 * s);
   for (const side of [-1, 1]) {
     for (let i = 0; i < 2; i++) {
-      const fx = x + side * hullW * (0.5 + i * 0.09 + 0.02 * Math.sin(t * 2 + i));
+      const fx = x + side * potW * (0.5 + i * 0.12 + 0.03 * Math.sin(t * 2 + i));
       const fy = surfaceY(g, fx, t);
       const r = (6 - i * 2) * s;
       ctx.beginPath();
