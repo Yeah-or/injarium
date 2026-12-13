@@ -6,10 +6,10 @@ import type { Tx } from './types';
 
 type BlockTxs = { hash: string; text: string }[];
 const blocks = new Map<number, Promise<BlockTxs | null>>();
-const listeners: (() => void)[] = [];
+const listeners: ((tx: Tx) => void)[] = [];
 
 /** Викликається, коли для якоїсь угоди знайшлася транзакція (щоб перемалювати підказку). */
-export function onTradeTxResolved(f: () => void): void {
+export function onTradeTxResolved(f: (tx: Tx) => void): void {
   listeners.push(f);
 }
 
@@ -54,7 +54,7 @@ function attempt(tx: Tx, i: number): void {
       }
       tx.txHash = hit.hash;
       tx.link = CONFIG.EXPLORER_TX_URL.replace('{hash}', encodeURIComponent(hit.hash.replace(/^0x/i, '')));
-      for (const f of listeners) f();
+      for (const f of listeners) f(tx);
     });
   }, RETRY_MS[i]);
 }

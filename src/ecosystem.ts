@@ -107,6 +107,15 @@ export class Ocean {
     return n;
   }
 
+  /** Робить рибку золотою вже після появи (угода, для якої щойно знайшли гарний хеш транзакції). */
+  promote(f: Fish): boolean {
+    if (f.dismissed || f.caught || f.eaten || f.golden) return false;
+    f.golden = true;
+    f.life = Infinity;
+    this.events.onGolden?.(f);
+    return true;
+  }
+
   add(tx: Tx, g: Geo, opts: { startAge?: number; silent?: boolean; golden?: boolean } = {}): Fish {
     const kind = kindFor(tx).kind;
     let near: ConstructorParameters<typeof Fish>[3];

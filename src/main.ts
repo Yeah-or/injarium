@@ -12,6 +12,8 @@ import { loadSprites } from './sprites';
 import { formatUsd, initCatchUi } from './ui';
 import { initLangSwitch, onLangChange, t as tr } from './i18n';
 import { initTooltip } from './tooltip';
+import { onTradeTxResolved } from './tradeTx';
+import type { Tx } from './types';
 
 const params = new URLSearchParams(location.search);
 const showFps = params.has('fps');
@@ -111,23 +113,39 @@ fisher.onCatch = (f: Fish) => {
 };
 fisher.onEscape = (f: Fish) => ui.addEscape(f.tx);
 
-/** Додає транзакцію в океан. Гарна сума чи гарний хеш роблять рибку золотою (не частіше, ніж раз на minGapSec). */
+/**
+ * Додає транзакцію в океан. Гарна сума чи гарний хеш роблять рибку золотою (не частіше, ніж раз на minGapSec).
+ * Угода на біржі не має власного хеша: її хеш перевіряємо, коли знайдеться транзакція ордера
+ * (саме цей хеш видно за посиланням в Explorer, тож красу можна перевірити очима).
+ */
 let lastGold = -Infinity;
-function addTx(tx: Parameters<Ocean['add']>[0], g: Geo): void {
+const tradeFish = new WeakMap<Tx, Fish>();
+function addTx(tx: Tx, g: Geo): void {
   if (tx.old) {
     // Події з розігріву: просто наповнюють океан, без золота й банерів.
     ocean.add(tx, g, { silent: true, startAge: Math.random() * 5 });
     return;
   }
   if (tx.usd >= CONFIG.MEGALODON.minUsd) mega.trigger(tx);
-  const b = findBeauty(tx);
+  const trade = !!tx.what;
+  const b = findBeauty(trade ? { usd: tx.usd, hash: tx.txHash ?? '' } : tx);
   const golden = !!b && t - lastGold >= CONFIG.BEAUTY.minGapSec;
   if (golden) {
     lastGold = t;
     tx.beauty = b;
   }
-  ocean.add(tx, g, { golden });
+  const f = ocean.add(tx, g, { golden });
+  if (trade && !golden && !tx.txHash) tradeFish.set(tx, f);
 }
+onTradeTxResolved((tx) => {
+  const f = tradeFish.get(tx);
+  if (!f || !tx.txHash) return;
+  tradeFish.delete(tx);
+  const b = findBeauty({ usd: 0, hash: tx.txHash });
+  if (!b || t - lastGold < CONFIG.BEAUTY.minGapSec) return;
+  tx.beauty = b;
+  if (ocean.promote(f)) lastGold = t;
+});
 
 // ---------- Джерело даних ----------
 
