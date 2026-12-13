@@ -78,6 +78,8 @@ function sumBeauty(usd: number): Beauty | null {
 function hashBeauty(hash: string): Beauty | null {
   const h = hash.replace(/^0x/i, '').toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(h)) return null;
+  // Порожній хеш (одні нулі, як в ордерів без хеша) — не краса, а заглушка.
+  if (/^(.)\1{63}$/.test(h)) return null;
   const hit = (start: number, end: number, why: string): Beauty => ({ where: 'hash', text: h, start, end, why });
 
   const [ra, rl] = longestRun(h);

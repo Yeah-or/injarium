@@ -3,8 +3,10 @@ import type { Geo } from './scene';
 import { drawSprite, sprite } from './sprites';
 import type { Tx } from './types';
 
-export function kindFor(usd: number): KindSpec {
-  for (let i = KINDS.length - 1; i >= 0; i--) if (usd >= KINDS[i].minUsd) return KINDS[i];
+/** Категорія за сумою. Для живих транзакцій пороги множаться на CONFIG.LIVE.usdScale. */
+export function kindFor(tx: Pick<Tx, 'usd' | 'demo'>): KindSpec {
+  const k = tx.demo ? 1 : CONFIG.LIVE.usdScale;
+  for (let i = KINDS.length - 1; i >= 0; i--) if (tx.usd >= KINDS[i].minUsd * k) return KINDS[i];
   return KINDS[0];
 }
 
@@ -121,7 +123,7 @@ export class Fish {
 
   constructor(tx: Tx, g: Geo, startAge = 0, near?: { x: number; y: number; dir?: 1 | -1; spread: number }) {
     this.tx = tx;
-    this.spec = kindFor(tx.usd);
+    this.spec = kindFor(tx);
     this.look = lookFor(this.spec, tx);
     this.rank = KINDS.indexOf(this.spec);
     const [d0, d1] = this.spec.depth;
@@ -139,7 +141,8 @@ export class Fish {
     this.vx = this.kind === 'plankton' ? 0 : this.cruiseDir * sp;
     this.vy = 0;
     this.age = startAge;
-    this.life = this.spec.lifeSec * rand(0.9, 1.1);
+    // Наживо потік рідший, тож риби живуть довше, щоб океан не пустів.
+    this.life = this.spec.lifeSec * (tx.demo ? 1 : CONFIG.LIVE.lifeScale) * rand(0.9, 1.1);
   }
 
   get kind(): Kind {

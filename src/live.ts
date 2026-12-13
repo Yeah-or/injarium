@@ -13,7 +13,7 @@ import type { Tx } from './types';
 
 const L = CONFIG.LIVE;
 /** Від цієї суми транзакція вже не планктон. */
-const MIN_FISH = KINDS.find((k) => k.kind === 'fry')!.minUsd;
+const MIN_FISH = KINDS.find((k) => k.kind === 'fry')!.minUsd * L.usdScale;
 
 interface Token {
   symbol: string;
@@ -335,8 +335,10 @@ export class LiveStream {
     const tradeId = String(t.tradeId ?? '');
     const block = tradeId.split('_')[0];
     const sub = String(t.subaccountId ?? '');
+    const oh = String(t.orderHash ?? '');
     this.push({
-      hash: String(t.orderHash ?? tradeId),
+      // Справжній хеш ордера; якщо він порожній (одні нулі) — ідентифікатор угоди.
+      hash: /^0x0*$/i.test(oh) ? `trade-${tradeId}` : oh,
       usd: Math.round(usd * 100) / 100,
       token: m.baseSymbol,
       from: sub ? subaccountToInj(sub) : '—',

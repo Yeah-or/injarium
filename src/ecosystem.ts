@@ -104,7 +104,7 @@ export class Ocean {
   }
 
   add(tx: Tx, g: Geo, opts: { startAge?: number; silent?: boolean; golden?: boolean } = {}): Fish {
-    const kind = kindFor(tx.usd).kind;
+    const kind = kindFor(tx).kind;
     let near: ConstructorParameters<typeof Fish>[3];
     if (kind === 'fry' && Math.random() < B.school.joinChance) {
       const mate = this.randomAlive(RANK.fry);

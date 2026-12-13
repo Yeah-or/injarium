@@ -17,6 +17,14 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return e;
 }
 
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Підпис посилання: для угоди на біржі — блок, для транзакції — скорочений хеш. */
+function linkLabel(tx: Tx): string {
+  const block = tx.link?.match(/\/block\/(\d+)/)?.[1];
+  return block ? `Блок ${block}` : shortHash(tx.hash);
+}
+
 function shortHash(h: string): string {
   const x = h.replace(/^0x/i, '');
   return `${x.slice(0, 6)}…${x.slice(-4)}`;
@@ -147,7 +155,7 @@ export function initCatchUi(): CatchUi {
     const actions = el('div', 'actions');
     const url = explorerUrl(tx);
     if (url) {
-      const a = el('a', 'btn ghost', `Транзакція ${shortHash(tx.hash)}`);
+      const a = el('a', 'btn ghost', tx.link ? `${cap(tx.what ?? 'угода')} · ${linkLabel(tx)}` : `Транзакція ${shortHash(tx.hash)}`);
       a.href = url;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
@@ -174,7 +182,7 @@ export function initCatchUi(): CatchUi {
     li.append(el('span', 'sum', `${label}${formatUsd(tx.usd)} ${tx.token}`));
     const url = explorerUrl(tx);
     if (url) {
-      const a = el('a', 'hash', shortHash(tx.hash));
+      const a = el('a', 'hash', linkLabel(tx));
       a.href = url;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
