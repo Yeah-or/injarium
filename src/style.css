@@ -7,7 +7,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
   pointer-events: none; user-select: none;
   padding: 6px 10px; border-radius: 999px; background: rgba(10, 40, 80, 0.55);
 }
-#hud .title { letter-spacing: 0.02em; text-shadow: 0 1px 0 #111; }
+#hud .title {
+  font: 700 20px/1 'Fredoka', system-ui, sans-serif; letter-spacing: 0.03em;
+  background: linear-gradient(180deg, #FFFFFF 0%, #DDFBE8 55%, #8FF0B4 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 1.5px 0 #0B3A2A) drop-shadow(0 0 1px #0B3A2A);
+}
 #hud .badge {
   font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 999px;
   background: #FAC775; color: #412402; border: 1.5px solid #111;
@@ -157,6 +162,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
 
 #legend {
   position: fixed;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   left: 12px;
   bottom: 12px;
   display: flex;
