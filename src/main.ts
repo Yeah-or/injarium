@@ -76,6 +76,11 @@ fisher.onEscape = (f: Fish) => ui.addEscape(f.tx);
 /** Додає транзакцію в океан. Гарна сума чи гарний хеш роблять рибку золотою (не частіше, ніж раз на minGapSec). */
 let lastGold = -Infinity;
 function addTx(tx: Parameters<Ocean['add']>[0], g: Geo): void {
+  if (tx.old) {
+    // Події з розігріву: просто наповнюють океан, без золота й банерів.
+    ocean.add(tx, g, { silent: true, startAge: Math.random() * 5 });
+    return;
+  }
   const b = findBeauty(tx);
   const golden = !!b && t - lastGold >= CONFIG.BEAUTY.minGapSec;
   if (golden) {
@@ -87,17 +92,43 @@ function addTx(tx: Parameters<Ocean['add']>[0], g: Geo): void {
 
 // ---------- Джерело даних ----------
 
-// Живий потік Injective з'явиться на етапі 4; поки що завжди демо.
-const demo = new DemoStream(stress ? 4 : 1, goldEvery);
-demoBadge.hidden = false;
-ui.setRules(true);
+/** Звідки беремо транзакції: живий потік Injective або демо (?demo=1 чи коли API недоступний). */
+let stream: { tick(dt: number): Parameters<Ocean['add']>[0][] };
 
-// Під час старту показуємо всіх шість категорій, щоб океан не був порожнім. Золотих серед них немає.
-const warm = { silent: true };
-for (const k of KINDS) ocean.add(randomTx(k.kind), geo, { ...warm, startAge: Math.random() * 5 });
-for (let i = 0; i < CONFIG.DEMO.warmup; i++) ocean.add(randomTx(), geo, { ...warm, startAge: Math.random() * 5 });
-for (let i = 0; i < CONFIG.DEMO.planktonPerSec * 5; i++) {
-  ocean.add(randomTx('plankton'), geo, { ...warm, startAge: Math.random() * 5 });
+function startDemo(why?: string): void {
+  stream = new DemoStream(stress ? 4 : 1, goldEvery);
+  demoBadge.hidden = false;
+  demoBadge.textContent = 'демо';
+  demoBadge.className = 'badge';
+  demoBadge.title = why ? `Injective API недоступний (${why}), показуємо симуляцію` : 'Симуляція (?demo=1)';
+  ui.setRules(true);
+  // Під час старту показуємо всіх шість категорій, щоб океан не був порожнім. Золотих серед них немає.
+  const warm = { silent: true };
+  for (const k of KINDS) ocean.add(randomTx(k.kind), geo, { ...warm, startAge: Math.random() * 5 });
+  for (let i = 0; i < CONFIG.DEMO.warmup; i++) ocean.add(randomTx(), geo, { ...warm, startAge: Math.random() * 5 });
+  for (let i = 0; i < CONFIG.DEMO.planktonPerSec * 5; i++) {
+    ocean.add(randomTx('plankton'), geo, { ...warm, startAge: Math.random() * 5 });
+  }
+}
+
+if (params.has('demo') || stress) startDemo();
+else {
+  // Поки вантажиться SDK Injective — порожній потік; якщо завантаження впаде, вмикаємо демо.
+  stream = { tick: () => [] };
+  demoBadge.hidden = false;
+  demoBadge.textContent = 'наживо';
+  demoBadge.className = 'badge live';
+  demoBadge.title = 'Справжні транзакції Injective';
+  ui.setRules(false);
+  import('./live')
+    .then(({ LiveStream }) => {
+      const live = new LiveStream();
+      stream = live;
+      live.onFail = (why) => startDemo(why);
+      void live.start();
+      Object.assign(window, { live });
+    })
+    .catch((e) => startDemo(`SDK: ${(e as Error).message}`));
 }
 
 // ---------- Головний цикл ----------
@@ -123,7 +154,7 @@ function tick(dt: number): void {
   const t0 = performance.now();
   const g = geo;
 
-  for (const tx of demo.tick(dt)) addTx(tx, g);
+  for (const tx of stream.tick(dt)) addTx(tx, g);
   // Риболовля рахується від кінчика вудки з минулого кадру: різниця в один кадр непомітна.
   fisher.update(dt, g, pts, t);
   ocean.update(dt, g);

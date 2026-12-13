@@ -65,6 +65,8 @@ export const CONFIG = {
 
   /** Посилання на транзакцію в офіційному Injective Explorer. */
   EXPLORER_TX_URL: 'https://explorer.injective.network/transaction/{hash}',
+  /** Посилання на блок (для угод на біржі: у них немає окремого хеша транзакції). */
+  EXPLORER_BLOCK_URL: 'https://explorer.injective.network/block/{block}',
   /** Адреса сайту для кнопки «Поділитися в X». */
   SITE_URL: 'https://yeah-or.github.io/injarium/',
 
@@ -218,6 +220,43 @@ export const CONFIG = {
 
   /** Масштаб сцени: розміри в config задані для екрана ~1400×900. */
   SCALE: { refWidth: 1400, refHeight: 900, min: 0.45, max: 1.4 },
+
+  /** Живий потік Injective (Indexer API, mainnet). Адреси перевірені в мережі та в коді самих платформ. */
+  LIVE: {
+    /** Якщо за стільки секунд не прийшло жодної події — вмикаємо демо. */
+    firstEventSec: 20,
+    /** Якщо потік замовк на стільки секунд — вмикаємо демо. */
+    silenceSec: 90,
+    /** Як часто оновлювати ціни токенів. */
+    priceRefreshSec: 60,
+    /** Скільки планктону (транзакцій до $100) пускати за секунду: боти шлють тисячі дрібних переказів. */
+    planktonPerSec: 12,
+    /** На старті показуємо спот-угоди за стільки хвилин. */
+    warmupMin: 10,
+    warmupMax: 100,
+    /** Ці токени вважаємо за $1. */
+    stables: ['USDT', 'USDC', 'USDE', 'DAI', 'USDY', 'AUSD'] as string[],
+    /** Типи повідомлень, що переміщують вартість (усе інше — не риба). */
+    valueMsgs: ['bank.v1beta1.MsgSend', 'MsgMultiSend', 'MsgTransfer', 'MsgSendToEth', 'MsgExecuteContract', 'MsgExecuteContractCompat', 'MsgEthereumTx'],
+    /** Мітка CosmWasm-контракту за адресою (Injective Explorer API). */
+    contractInfoUrl: 'https://sentry.explorer.grpc-web.injective.network/api/explorer/v1/wasm/contracts/{addr}',
+    /** Контракти Choice мають мітки «Choice CLMM Pool …», «Choice Farm …», «choice-pool-seeder-…». */
+    choiceLabel: /^choice[\s-]/i,
+    helixLabel: /^helix swap/i,
+    /** EVM-контракти Choice (з коду sprout.fun, куди переходять токени після бондинг-кривої). */
+    choiceEvm: [
+      '0xdf242d1937cfaf2f3f5245cfbd5a8f2012cda856', // universalRouter
+      '0x6a4085bb379e5213df84dc2dd52562559602b029', // clPoolManager
+    ] as string[],
+    /** EVM-контракти Sprout Fun (launchpadCore, поточний і старіші, з коду sprout.fun). */
+    sproutEvm: [
+      '0x1333692eb905823df110762525c26f7489bb9300',
+      '0xd948740da926e8908a08414879490d0d8f96d463',
+      '0xebf62508f322137ee0986935ee3b4a60a3f0d227',
+    ] as string[],
+    /** Адреса, яку фронтенд Helix ставить отримувачем комісії в ордери (з коду helixapp.com). */
+    helixFeeRecipients: ['inj1zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3t5qxqh'] as string[],
+  },
 
   DEMO: {
     /** У демо гарна транзакція (золота рибка) з'являється в середньому раз на стільки секунд. */

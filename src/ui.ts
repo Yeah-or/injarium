@@ -24,6 +24,7 @@ function shortHash(h: string): string {
 
 function explorerUrl(tx: Tx): string | null {
   if (tx.demo) return null;
+  if (tx.link) return tx.link;
   return CONFIG.EXPLORER_TX_URL.replace('{hash}', encodeURIComponent(tx.hash.replace(/^0x/i, '')));
 }
 

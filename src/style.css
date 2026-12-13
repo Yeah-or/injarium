@@ -12,6 +12,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
   font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 999px;
   background: #FAC775; color: #412402; border: 1.5px solid #111;
 }
+#hud .badge.live { background: #C9F7DA; color: #0B3D1E; }
+#hud .badge.live::before {
+  content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%;
+  background: #1FBF5C; vertical-align: 1px; animation: livePulse 1.6s ease-in-out infinite;
+}
+@keyframes livePulse { 50% { opacity: 0.3; } }
 #hud .badge[hidden], #hud .fps[hidden] { display: none; }
 #hud .fps { font-size: 11px; font-weight: 500; opacity: 0.8; }
 #whale-banner {
