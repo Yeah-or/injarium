@@ -15,7 +15,7 @@ export interface Geo {
 export function makeGeo(w: number, h: number): Geo {
   const s = CONFIG.SCALE;
   const scale = Math.max(s.min, Math.min(s.max, Math.min(w / s.refWidth, h / s.refHeight)));
-  const waterTop = Math.round(h * CONFIG.SKY_HEIGHT_RATIO);
+  const waterTop = Math.round(Math.max(h * CONFIG.SKY_HEIGHT_RATIO, Math.min(CONFIG.SKY_MIN_PX, h * 0.3)));
   return { w, h, scale, waterTop, waterH: h - waterTop };
 }
 

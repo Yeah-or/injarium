@@ -407,7 +407,7 @@ export class Fish {
     }
 
     if (this.kind === 'plankton') {
-      const img = sprite(this.spec.sprite);
+      const img = sprite(this.spec.sprite, this.phase / (Math.PI * 2));
       const pulse = 0.75 + 0.25 * Math.sin(this.age * 3 + this.phase);
       if (img) {
         ctx.save();
@@ -443,7 +443,7 @@ export class Fish {
     // Під час розвороту (вузька риба) нахил зменшується, інакше стиснуте тіло перекошується.
     const fs = Math.abs(this.faceScale());
     if (!this.hooked || this.kind === 'shark') ctx.rotate((this.pitch + shake) * Math.min(1, fs / 0.6));
-    const img = sprite(this.spec.sprite);
+    const img = sprite(this.spec.sprite, this.phase / (Math.PI * 2));
     if (img) {
       // Спрайт теж «пливе»: легке стискання в такт хвилі.
       const sq = 1 + Math.sin(this.beat) * 0.04 * Math.min(1, this.effort);

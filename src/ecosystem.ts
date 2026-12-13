@@ -58,6 +58,8 @@ export class Ocean {
   /** Риби за категоріями (індекс = ранг у KINDS). */
   readonly buckets: Fish[][] = KINDS.map(() => []);
   private grid = new Grid();
+  /** Частка від CONFIG.LIMITS (знижується на слабких пристроях). */
+  limitK = 1;
   private active: Fish[] = [];
   /** Скільки риб (без планктону) з'їли хижаки за сесію. */
   eatenFish = 0;
@@ -139,11 +141,11 @@ export class Ocean {
   /** Прибирає найстаріших дрібних, якщо перевищено ліміти. Акули й кити не зникають через ліміт. */
   private enforceLimits(): void {
     const plankton = this.buckets[0].filter((f) => !f.dismissed && !f.golden && !f.lure && !f.hooked);
-    for (let i = 0; i < plankton.length - CONFIG.LIMITS.plankton; i++) plankton[i].dismiss();
+    for (let i = 0; i < plankton.length - Math.round(CONFIG.LIMITS.plankton * this.limitK); i++) plankton[i].dismiss();
 
     let others = 0;
     for (let r = 1; r < this.buckets.length; r++) for (const f of this.buckets[r]) if (!f.dismissed) others++;
-    let excess = others - CONFIG.LIMITS.others;
+    let excess = others - Math.round(CONFIG.LIMITS.others * this.limitK);
     for (let r = 1; r < SHARK && excess > 0; r++) {
       for (const f of this.buckets[r]) {
         if (excess <= 0) break;
@@ -171,7 +173,7 @@ export class Ocean {
     this.grid.rebuild(g, this.active);
     let crowd = 0;
     for (let r = 1; r <= 3; r++) for (const f of this.buckets[r]) if (!f.dismissed) crowd++;
-    this.frenzy = crowd > CONFIG.LIMITS.others * B.frenzy.at;
+    this.frenzy = crowd > CONFIG.LIMITS.others * this.limitK * B.frenzy.at;
 
     for (const b of this.buckets) {
       for (const f of b) {

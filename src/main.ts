@@ -31,19 +31,43 @@ const ocean = new Ocean();
 const fisher = new Fisher(ocean);
 const ui = initCatchUi();
 
-function resize(): void {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+/** Поточний крок якості (CONFIG.QUALITY.steps): чіткість і кількість істот. */
+const Q = CONFIG.QUALITY;
+let quality = 0;
+let viewW = 0;
+let viewH = 0;
+
+function resize(force = false): void {
+  // На телефонах 100vh не збігається з видимою висотою (рядок адреси), тож беремо справжні розміри вікна.
+  const w = Math.round(window.visualViewport?.width ?? window.innerWidth);
+  const h = Math.round(window.innerHeight);
+  if (!force && w === viewW && h === viewH) return;
+  viewW = w;
+  viewH = h;
+  const dpr = Math.min(window.devicePixelRatio || 1, Q.steps[quality].dpr);
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const next = makeGeo(w, h);
   ocean.resize(geo, next);
   geo = next;
 }
-window.addEventListener('resize', resize);
-resize();
+const onResize = (): void => resize();
+window.addEventListener('resize', onResize);
+window.visualViewport?.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', () => setTimeout(onResize, 200));
+resize(true);
+
+/** Змінює крок якості: dpr полотна й ліміти істот. */
+function setQuality(step: number): void {
+  step = Math.max(0, Math.min(Q.steps.length - 1, step));
+  if (step === quality) return;
+  quality = step;
+  ocean.limitK = Q.steps[step].limits;
+  resize(true);
+}
 
 // ---------- Банер кита ----------
 
@@ -154,12 +178,47 @@ let workMs = 0;
 const p0 = { x: geo.w * CONFIG.BOAT_X_RATIO, y: geo.waterTop * 0.5 };
 let pts: BoatPoints = { tip: p0, hold: p0, pip: p0 };
 
+// Стежимо за справжньою тривалістю кадрів (а не лише за роботою JS: малювання на GPU теж рахується).
+let qTime = 0;
+let qFrames = 0;
+let qFast = 0;
+const fixedQuality = params.has('q');
+if (fixedQuality) setQuality(Number(params.get('q')) || 0);
+
 function frame(now: number): void {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const raw = now - last;
+  const dt = Math.min(0.05, raw / 1000);
   last = now;
   tick(dt);
+  // Довгі паузи (вкладка у фоні, згорнуте вікно) — не про продуктивність, їх пропускаємо.
+  if (!fixedQuality && raw < 100 && document.visibilityState === 'visible') {
+    qTime += raw;
+    qFrames++;
+    if (qTime >= Q.windowSec * 1000) {
+      const avg = qTime / qFrames;
+      const next = Q.steps[quality + 1];
+      if (next && avg > (next.limits < 1 ? Q.verySlowMs : Q.slowMs)) {
+        setQuality(quality + 1);
+        qFast = 0;
+      } else if (avg < Q.fastMs && quality > 0) {
+        qFast += qTime / 1000;
+        if (qFast >= Q.recoverSec) {
+          setQuality(quality - 1);
+          qFast = 0;
+        }
+      } else qFast = 0;
+      qTime = 0;
+      qFrames = 0;
+    }
+  }
   requestAnimationFrame(frame);
 }
+document.addEventListener('visibilitychange', () => {
+  // Після повернення на вкладку починаємо вимір з нуля.
+  last = performance.now();
+  qTime = 0;
+  qFrames = 0;
+});
 
 /** Один кадр симуляції й малювання. */
 function tick(dt: number): void {
@@ -167,7 +226,9 @@ function tick(dt: number): void {
   const t0 = performance.now();
   const g = geo;
 
-  for (const tx of stream.tick(dt)) addTx(tx, g);
+  // Після повернення на вкладку в черзі може бути багато подій: додаємо найновіші, решту пропускаємо.
+  const batch = stream.tick(dt);
+  for (let i = Math.max(0, batch.length - Q.maxPerFrame); i < batch.length; i++) addTx(batch[i], g);
   // Риболовля рахується від кінчика вудки з минулого кадру: різниця в один кадр непомітна.
   fisher.update(dt, g, pts, t);
   ocean.update(dt, g);
@@ -204,7 +265,7 @@ function tick(dt: number): void {
     frames++;
     fpsTime += dt;
     if (fpsTime >= 0.5) {
-      fpsEl.textContent = `${Math.round(frames / fpsTime)} fps · ${(workMs / frames).toFixed(1)} мс/кадр · ${ocean.count} істот · з'їдено ${ocean.eatenFish}`;
+      fpsEl.textContent = `${Math.round(frames / fpsTime)} fps · якість ${quality} · ${(workMs / frames).toFixed(1)} мс/кадр · ${ocean.count} істот · з'їдено ${ocean.eatenFish}`;
       frames = 0;
       fpsTime = 0;
       workMs = 0;
@@ -217,6 +278,6 @@ fpsEl.hidden = !showFps;
 requestAnimationFrame(frame);
 
 // Для налагодження з консолі браузера.
-Object.assign(window, { ocean, fisher, fx, tick, findBeauty, mega });
+Object.assign(window, { ocean, fisher, fx, tick, findBeauty, mega, setQuality });
 // ?mega=1 — мегалодон одразу після старту (для перевірки).
 if (params.has('mega')) mega.trigger({ ...randomTx('whale'), usd: 250_000 });

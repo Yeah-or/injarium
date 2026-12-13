@@ -37,10 +37,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
 #whale-banner .from { opacity: 0.75; font-size: 12px; }
 @media (max-width: 600px) {
   #whale-banner {
-    top: auto; bottom: max(16px, env(safe-area-inset-bottom));
-    transform: translate(-50%, calc(100% + 40px));
-    font-size: 13px; gap: 8px; padding: 8px 12px;
+    top: auto; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 52px);
+    transform: translate(-50%, calc(100% + 100px));
+    font-size: 13px; gap: 4px 8px; padding: 8px 12px;
+    flex-wrap: wrap; justify-content: center; white-space: normal; text-align: center;
+    width: max-content; box-sizing: border-box;
   }
+  #whale-banner .from { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   #whale-banner .sum { font-size: 15px; }
 }
 
@@ -189,3 +192,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
 }
 @media (prefers-reduced-motion: reduce) { #catch-banner mark { animation: none; } }
 #catch-banner .cents { opacity: 0.55; font-size: 0.8em; }
+
+/* Телефон у ландшафті: банери компактніші, щоб не закривати пів екрана. */
+@media (max-height: 500px) {
+  #catch-banner { width: min(300px, calc(100vw - 28px)); padding: 8px 12px; font-size: 12px; left: auto; right: max(12px, env(safe-area-inset-right)); transform: translate(0, 16px) scale(0.92); }
+  #catch-banner.show { transform: translate(0, 0) scale(1); }
+  #catch-banner .title { font-size: 14px; }
+  #catch-banner .sum { font-size: 19px; margin: 2px 0 0; }
+  #catch-banner .why { font-size: 12px; margin: 0 0 2px; }
+  #catch-banner .beauty.hash { font-size: 12px; padding: 2px 6px; }
+  #catch-banner .actions { margin-top: 6px; }
+  #catch-banner .btn { padding: 5px 10px; font-size: 12px; }
+  #whale-banner { padding: 6px 12px; font-size: 12px; gap: 8px; }
+  #whale-banner .sum { font-size: 14px; }
+  #catch-list { max-height: 26vh; }
+  #catch-body .odds { display: none; }
+}
