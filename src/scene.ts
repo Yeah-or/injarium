@@ -175,8 +175,10 @@ function pipBodyPath(ctx: CanvasRenderingContext2D, w: number, h: number): void 
   ctx.closePath();
 }
 
+export type PipMood = 'normal' | 'focus' | 'happy';
+
 /** Малює Pip у локальних координатах: центр тіла в (0,0), висота тіла h. */
-export function drawPip(ctx: CanvasRenderingContext2D, h: number, scale: number, t: number): void {
+export function drawPip(ctx: CanvasRenderingContext2D, h: number, scale: number, t: number, mood: PipMood = 'normal'): void {
   const w = h * 1.0;
   const lw = Math.max(1.5, CONFIG.outline.width * scale * 1.15);
 
@@ -242,55 +244,91 @@ export function drawPip(ctx: CanvasRenderingContext2D, h: number, scale: number,
   pipBodyPath(ctx, w, h);
   outline(ctx, scale, 1.15);
 
-  // Очі з двома відблисками; кліпають раз на кілька секунд.
-  const blink = t % 4.5 < 0.13;
-  for (const dx of [-0.17, 0.17]) {
-    const ex = w * dx;
-    const ey = -h * 0.04;
-    ctx.fillStyle = '#111';
-    ctx.beginPath();
-    if (blink) {
-      ctx.ellipse(ex, ey + h * 0.03, w * 0.09, h * 0.014, 0, 0, Math.PI * 2);
-    } else {
-      ctx.ellipse(ex, ey, w * 0.1, h * 0.112, 0, 0, Math.PI * 2);
+  // Радісний Pip жмуриться дужками ^^.
+  if (mood === 'happy') {
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = Math.max(1.6, w * 0.045);
+    ctx.lineCap = 'round';
+    for (const dx of [-0.17, 0.17]) {
+      ctx.beginPath();
+      ctx.arc(w * dx, -h * 0.01, w * 0.075, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
     }
-    ctx.fill();
-    if (!blink) {
-      ctx.fillStyle = '#fff';
+  } else {
+    // Очі з двома відблисками; кліпають раз на кілька секунд. Зосереджений Pip дивиться вниз на воду.
+    const blink = mood === 'normal' && t % 4.5 < 0.13;
+    const look = mood === 'focus' ? { x: w * 0.03, y: h * 0.03 } : { x: 0, y: 0 };
+    for (const dx of [-0.17, 0.17]) {
+      const ex = w * dx;
+      const ey = -h * 0.04;
+      ctx.fillStyle = '#111';
       ctx.beginPath();
-      ctx.ellipse(ex + w * 0.028, ey - h * 0.045, w * 0.036, h * 0.04, 0, 0, Math.PI * 2);
+      if (blink) {
+        ctx.ellipse(ex, ey + h * 0.03, w * 0.09, h * 0.014, 0, 0, Math.PI * 2);
+      } else {
+        ctx.ellipse(ex, ey, w * 0.1, h * 0.112, 0, 0, Math.PI * 2);
+      }
       ctx.fill();
-      ctx.beginPath();
-      ctx.arc(ex - w * 0.022, ey + h * 0.045, w * 0.018, 0, Math.PI * 2);
-      ctx.fill();
+      if (!blink) {
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.ellipse(ex + w * 0.028 + look.x, ey - h * 0.045 + look.y, w * 0.036, h * 0.04, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(ex - w * 0.022 + look.x, ey + h * 0.045 + look.y, w * 0.018, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
-  // Відкритий усміхнений рот із язичком.
+  // Рот: відкритий усміхнений (зосереджений — маленький «о», радісний — ширший).
+  const mw = mood === 'happy' ? 0.11 : 0.08;
+  const md = mood === 'happy' ? 0.3 : 0.25;
   const mouth = () => {
     ctx.beginPath();
-    ctx.moveTo(-w * 0.08, h * 0.12);
-    ctx.lineTo(w * 0.08, h * 0.12);
-    ctx.bezierCurveTo(w * 0.08, h * 0.25, -w * 0.08, h * 0.25, -w * 0.08, h * 0.12);
+    if (mood === 'focus') {
+      ctx.ellipse(0, h * 0.165, w * 0.045, h * 0.045, 0, 0, Math.PI * 2);
+      return;
+    }
+    ctx.moveTo(-w * mw, h * 0.12);
+    ctx.lineTo(w * mw, h * 0.12);
+    ctx.bezierCurveTo(w * mw, h * md, -w * mw, h * md, -w * mw, h * 0.12);
     ctx.closePath();
   };
   mouth();
   ctx.fillStyle = C.mouth;
   ctx.fill();
-  ctx.save();
-  mouth();
-  ctx.clip();
-  ctx.fillStyle = C.tongue;
-  ctx.beginPath();
-  ctx.ellipse(0, h * 0.235, w * 0.055, h * 0.04, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  if (mood !== 'focus') {
+    ctx.save();
+    mouth();
+    ctx.clip();
+    ctx.fillStyle = C.tongue;
+    ctx.beginPath();
+    ctx.ellipse(0, h * (md - 0.015), w * (mw - 0.025), h * 0.04, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   mouth();
   outline(ctx, scale, 0.75);
 }
 
-/** Малює човен із Pip і вудкою. Повертає кінчик вудки (у координатах екрана). */
-export function drawBoat(ctx: CanvasRenderingContext2D, g: Geo, t: number): Point {
+/** Що риболовля передає човну: настрій Pip і наскільки піднята вудка. */
+export interface BoatState {
+  mood: PipMood;
+  /** 0 — вудка в спокої, 1 — піднята (підсікання). */
+  rodLift: number;
+  /** Скільки золотих рибок уже в човні (видно кілька хвостиків). */
+  catches: number;
+}
+
+/** Що повертає drawBoat: кінчик вудки й місце в човні, куди падає рибка. */
+export interface BoatPoints {
+  tip: Point;
+  hold: Point;
+}
+
+/** Малює човен із Pip і вудкою. Повертає кінчик вудки й місце в човні (у координатах екрана). */
+export function drawBoat(ctx: CanvasRenderingContext2D, g: Geo, t: number, st: BoatState = { mood: 'normal', rodLift: 0, catches: 0 }): BoatPoints {
   // Pip — головний герой, тому на малих екранах він зменшується повільніше за риб.
   const s = Math.max(g.scale, 0.7) * CONFIG.BOAT_SCALE;
   const x = g.w * CONFIG.BOAT_X_RATIO;
@@ -320,12 +358,13 @@ export function drawBoat(ctx: CanvasRenderingContext2D, g: Geo, t: number): Poin
 
   // Pip: обличчя над бортом, низ тіла захований у човні.
   const pipX = -hullW * 0.08;
-  const pipY = top - pipH * 0.3;
+  const hop = st.mood === 'happy' ? Math.abs(Math.sin(t * 9)) * pipH * 0.12 : 0;
+  const pipY = top - pipH * 0.3 - hop;
   const pipImg = sprite('pip.png');
   ctx.save();
   ctx.translate(pipX, pipY);
   if (pipImg) drawSprite(ctx, pipImg, pipH * 1.1);
-  else drawPip(ctx, pipH, s, t);
+  else drawPip(ctx, pipH, s, t, st.mood);
   ctx.restore();
 
   // Корпус човна.
@@ -378,11 +417,34 @@ export function drawBoat(ctx: CanvasRenderingContext2D, g: Geo, t: number): Poin
     outline(ctx, s, 1.2);
   }
 
+  // Улов: золоті хвостики стирчать із човна над бортом (до трьох).
+  for (let i = 0; i < Math.min(3, st.catches); i++) {
+    const fx = hullW * (0.2 + i * 0.1);
+    const fy = top - hullH * 0.02;
+    const L = pipH * 0.3;
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate(-0.35 + i * 0.3 + Math.sin(t * 3 + i * 1.7) * 0.1);
+    ctx.beginPath();
+    ctx.moveTo(-L * 0.12, 0);
+    ctx.lineTo(-L * 0.08, -L * 0.55);
+    ctx.lineTo(-L * 0.42, -L);
+    ctx.quadraticCurveTo(0, -L * 0.8, L * 0.42, -L);
+    ctx.lineTo(L * 0.08, -L * 0.55);
+    ctx.lineTo(L * 0.12, 0);
+    ctx.closePath();
+    ctx.fillStyle = CONFIG.GOLDEN.color;
+    ctx.fill();
+    outline(ctx, s, 0.8);
+    ctx.restore();
+  }
+
   // Вудка й лапка Pip поверх борту: Pip тримається за край човна.
   const handX = pipX + pipH * 0.42;
   const handY = top - pipH * 0.02;
-  const tipX = hullW * 0.62;
-  const tipY = top - pipH * 1.1;
+  const lift = Math.max(0, Math.min(1, st.rodLift));
+  const tipX = hullW * (0.62 - 0.16 * lift);
+  const tipY = top - pipH * (1.1 + 0.32 * lift);
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(handX - pipH * 0.08, handY + pipH * 0.05);
@@ -403,6 +465,9 @@ export function drawBoat(ctx: CanvasRenderingContext2D, g: Geo, t: number): Poin
   const cos = Math.cos(tilt);
   const sin = Math.sin(tilt);
   const tip = { x: x + tipX * cos - tipY * sin, y: y + tipX * sin + tipY * cos };
+  const hx = hullW * 0.25;
+  const hy = top;
+  const hold = { x: x + hx * cos - hy * sin, y: y + hx * sin + hy * cos };
   ctx.restore();
 
   // Вода перед човном: підводна частина видна крізь напівпрозору воду.
@@ -439,11 +504,11 @@ export function drawBoat(ctx: CanvasRenderingContext2D, g: Geo, t: number): Poin
     }
   }
 
-  return tip;
+  return { tip, hold };
 }
 
 /** Волосінь від кінчика вудки до гачка, поплавок на поверхні й сам гачок. */
-export function drawLineAndHook(ctx: CanvasRenderingContext2D, g: Geo, tip: Point, hook: Point, t: number): void {
+export function drawLineAndHook(ctx: CanvasRenderingContext2D, g: Geo, tip: Point, hook: Point, t: number, dip = 0): void {
   const s = g.scale;
   ctx.beginPath();
   ctx.moveTo(tip.x, tip.y);
@@ -456,7 +521,7 @@ export function drawLineAndHook(ctx: CanvasRenderingContext2D, g: Geo, tip: Poin
   const k = (surfaceY(g, hook.x, t) - tip.y) / Math.max(1, hook.y - tip.y);
   if (k > 0 && k < 1) {
     const bx = tip.x + (hook.x - tip.x) * k + 3 * s;
-    const by = surfaceY(g, bx, t);
+    const by = surfaceY(g, bx, t) + dip * 5 * s;
     ctx.beginPath();
     ctx.ellipse(bx, by - 2 * s, 5 * s, 6.5 * s, 0, 0, Math.PI * 2);
     ctx.fillStyle = '#F0F0F0';

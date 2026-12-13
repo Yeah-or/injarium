@@ -36,8 +36,14 @@ export class Fish {
   dismissed = false;
   /** Риба з'їдена: швидко зменшується й тьмяніє. */
   eaten = false;
-  /** Золота рибка (етап 3): її не можна з'їсти. */
+  /** Золота рибка: її не можна з'їсти, вона пливе до гачка Pip. */
   golden = false;
+  /** Куди пливе золота рибка (місце біля гачка); задає риболовля. */
+  goldTarget: { x: number; y: number } | null = null;
+  /** Висить на гачку: позицію задає риболовля. */
+  hooked = false;
+  /** Pip уже витягнув рибку. */
+  caught = false;
   /** Наскільки відкритий рот кита, 0..1. */
   mouth = 0;
   readonly phase = Math.random() * Math.PI * 2;
@@ -93,6 +99,12 @@ export class Fish {
     return this.spec.size * g.scale * this.grow;
   }
 
+  /** Розмір на екрані: золотий планктон малюється рибкою. */
+  displaySize(g: Geo): number {
+    // Золота рибка завжди не менша за звичайну рибку, щоб її було видно на гачку.
+    return this.golden ? Math.max(this.size(g), KINDS[2].size * g.scale * 0.85, 22) : this.size(g);
+  }
+
   /** Точка рота (спереду по ходу руху). */
   mouthX(g: Geo): number {
     return this.x + this.dir * this.size(g) * 0.4;
@@ -113,6 +125,7 @@ export class Fish {
 
   integrate(dt: number, g: Geo): void {
     this.age += dt;
+    if (this.hooked) return;
     if (this.cooldown > 0) this.cooldown -= dt;
     this.mouth = Math.max(0, this.mouth - dt * 1.5);
     this.x += this.vx * dt;
@@ -125,12 +138,68 @@ export class Fish {
     else if (this.vx < -turn) this.dir = -1;
   }
 
+  /** Золота рибка: ореол, іскорки й золоте тіло; на гачку висить ротом догори. */
+  private drawGolden(ctx: CanvasRenderingContext2D, g: Geo, x: number, y: number, a: number): void {
+    const G = CONFIG.GOLDEN;
+    // Золотий планктон і мальків малюємо рибкою, щоб Pip було що ловити.
+    const asKind = this.rank < 2 ? KINDS[2] : this.spec;
+    const size = this.displaySize(g) * (this.caught ? Math.max(0.3, a) : 1);
+    const spec: KindSpec = { ...asKind, color: G.color, accent: G.accent };
+
+    ctx.save();
+    ctx.globalAlpha = a;
+    // Ореол.
+    const pulse = 0.75 + 0.25 * Math.sin(this.age * 4);
+    ctx.fillStyle = 'rgba(255, 214, 90, 0.16)';
+    ctx.beginPath();
+    ctx.arc(x, y, size * 0.75 * pulse + 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 230, 140, 0.22)';
+    ctx.beginPath();
+    ctx.arc(x, y, size * 0.5 + 3, 0, Math.PI * 2);
+    ctx.fill();
+    // Іскорки навколо.
+    ctx.fillStyle = '#FFF6C8';
+    for (let i = 0; i < 4; i++) {
+      const ang = this.age * 1.6 + (i * Math.PI) / 2;
+      const r = size * 0.7 + 8;
+      const sx = x + Math.cos(ang) * r;
+      const sy = y + Math.sin(ang) * r * 0.7;
+      const k = 1.5 + Math.sin(this.age * 6 + i) * 1.2;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - k * 2);
+      ctx.lineTo(sx + k * 0.6, sy);
+      ctx.lineTo(sx, sy + k * 2);
+      ctx.lineTo(sx - k * 0.6, sy);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.translate(x, y);
+    if (this.hooked) {
+      // Висить на гачку ротом догори й борсається.
+      ctx.rotate(-Math.PI / 2 + Math.sin(this.age * 18) * 0.35);
+    } else {
+      if (this.dir < 0) ctx.scale(-1, 1);
+      ctx.rotate(Math.max(-0.35, Math.min(0.35, this.vy / (Math.abs(this.vx) + 1))));
+    }
+    const img = sprite('golden.png');
+    if (img) drawSprite(ctx, img, size);
+    else drawCreature(ctx, spec, size, g.scale, this.age * 1.6 + this.phase, 0);
+    ctx.restore();
+  }
+
   draw(ctx: CanvasRenderingContext2D, g: Geo): void {
     const a = this.alpha();
     if (a <= 0) return;
     const x = this.x;
     const y = this.y + this.bob(g);
     const size = this.size(g) * (this.eaten ? 0.4 + 0.6 * a : 1);
+
+    if (this.golden) {
+      this.drawGolden(ctx, g, x, y, a);
+      return;
+    }
 
     if (this.kind === 'plankton') {
       const img = sprite(this.spec.sprite);
@@ -170,6 +239,7 @@ export class Fish {
     ctx.restore();
   }
 }
+
 
 // ---------- Заглушки в стилі Pip: товстий контур, великі очі, рум'янець ----------
 

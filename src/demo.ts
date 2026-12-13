@@ -44,6 +44,7 @@ export function randomTx(kind: Kind = pickKind()): Tx {
     token: tokens[(Math.random() * tokens.length) | 0],
     from: randomAddress(),
     time: Date.now(),
+    demo: true,
   };
 }
 

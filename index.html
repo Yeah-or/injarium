@@ -14,7 +14,20 @@
       <span id="demo-badge" class="badge" hidden>демо</span>
       <span id="fps" class="fps" hidden></span>
     </div>
+    <div id="catch-banner" role="status" aria-live="polite"></div>
     <div id="whale-banner" role="status" aria-live="polite"></div>
+    <aside id="catch-log" aria-label="Журнал уловів">
+      <button id="catch-toggle" type="button" aria-expanded="false" aria-controls="catch-body">
+        <span class="fishicon" aria-hidden="true"></span>
+        <span>Улов</span>
+        <span id="catch-count" class="count">0</span>
+      </button>
+      <div id="catch-body">
+        <p id="catch-odds" class="odds"></p>
+        <p id="catch-empty" class="empty">Pip чекає на першу золоту рибку…</p>
+        <ol id="catch-list"></ol>
+      </div>
+    </aside>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

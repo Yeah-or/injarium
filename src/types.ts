@@ -7,4 +7,6 @@ export interface Tx {
   from: string;
   /** Час у мс (Date.now()). */
   time: number;
+  /** Вигадана транзакція з демо-режиму. */
+  demo?: boolean;
 }

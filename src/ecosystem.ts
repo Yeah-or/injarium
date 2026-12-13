@@ -49,6 +49,8 @@ class Grid {
 export interface OceanEvents {
   /** Кит з'явився (не під час початкового наповнення). */
   onWhale?: (f: Fish) => void;
+  /** З'явилася золота рибка. */
+  onGolden?: (f: Fish) => void;
 }
 
 export class Ocean {
@@ -93,7 +95,7 @@ export class Ocean {
     return n;
   }
 
-  add(tx: Tx, g: Geo, opts: { startAge?: number; silent?: boolean } = {}): Fish {
+  add(tx: Tx, g: Geo, opts: { startAge?: number; silent?: boolean; golden?: boolean } = {}): Fish {
     const kind = kindFor(tx.usd).kind;
     let near: ConstructorParameters<typeof Fish>[3];
     if (kind === 'fry' && Math.random() < B.school.joinChance) {
@@ -103,11 +105,17 @@ export class Ocean {
       const c = this.clouds[(Math.random() * this.clouds.length) | 0];
       if (c) near = { x: c.x * g.w, y: g.waterTop + c.y * g.waterH, spread: B.planktonCloud.spread * g.scale };
     }
-    const f = new Fish(tx, g, opts.startAge ?? 0, near);
+    const f = new Fish(tx, g, opts.startAge ?? 0, opts.golden ? undefined : near);
+    if (opts.golden) {
+      f.golden = true;
+      // Золота рибка живе, доки Pip її не витягне.
+      f.life = Infinity;
+    }
     this.buckets[f.rank].push(f);
     if (kind !== 'plankton') this.spawned++;
     this.enforceLimits();
-    if (kind === 'whale' && !opts.silent) this.events.onWhale?.(f);
+    if (kind === 'whale' && !opts.silent && !f.golden) this.events.onWhale?.(f);
+    if (f.golden) this.events.onGolden?.(f);
     return f;
   }
 
@@ -122,7 +130,7 @@ export class Ocean {
 
   /** Прибирає найстаріших дрібних, якщо перевищено ліміти. Акули й кити не зникають через ліміт. */
   private enforceLimits(): void {
-    const plankton = this.buckets[0].filter((f) => !f.dismissed);
+    const plankton = this.buckets[0].filter((f) => !f.dismissed && !f.golden);
     for (let i = 0; i < plankton.length - CONFIG.LIMITS.plankton; i++) plankton[i].dismiss();
 
     let others = 0;
@@ -173,6 +181,22 @@ export class Ocean {
   private think(f: Fish, dt: number, g: Geo): void {
     const s = g.scale;
     const cruise = f.cruise(g);
+
+    if (f.golden) {
+      if (f.hooked || f.caught) return;
+      const tgt = f.goldTarget;
+      if (tgt) {
+        const dx = tgt.x - f.x;
+        const dy = tgt.y - f.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const sp = CONFIG.GOLDEN.swimSpeed * s * Math.min(1, d / (40 * s));
+        // Біля цілі неквапливо кружляє.
+        const swirl = d < 50 * s ? 18 * s : 0;
+        f.steer((dx / d) * sp + Math.cos(f.age * 1.3 + f.phase) * swirl, (dy / d) * sp + Math.sin(f.age * 1.3 + f.phase) * swirl * 0.5, dt, 3);
+        if (Math.abs(dx) > 4) f.cruiseDir = dx > 0 ? 1 : -1;
+      }
+      return;
+    }
 
     if (f.kind === 'plankton') {
       // Повільний дрейф.
