@@ -124,8 +124,18 @@ export function drawLand(ctx: CanvasRenderingContext2D, g: Geo, t: number): void
 
   // Дальній пагорб — темніший, для глибини.
   const bx = x0 + g.w * 0.06;
-  fillHill(bx, right + g.w * 0.02, H * 1.18, C.landBackTop, C.landBack);
-  drawSprout(ctx, g.w * 0.955, ridge(bx, right + g.w * 0.02, H * 1.18, g.w * 0.955) + 3 * s, 11 * s, Math.sin(t * 1.4 + 4) * 0.1, s);
+  const bxb = right + g.w * 0.02;
+  const by = (x: number) => ridge(bx, bxb, H * 1.18, x);
+  fillHill(bx, bxb, H * 1.18, C.landBackTop, C.landBack);
+  // Кущики й паростки на дальньому пагорбі (дрібніші — вони далі).
+  for (const fx of [0.55, 0.8]) {
+    const x = bx + (bxb - bx) * fx;
+    drawBush(ctx, x, by(x) + 6 * s, 9 * s, C.landBack, s);
+  }
+  for (const [fx, size] of [[0.42, 8], [0.66, 10], [0.9, 9]] as const) {
+    const x = bx + (bxb - bx) * fx;
+    drawSprout(ctx, x, by(x) + 3 * s, size * s, Math.sin(t * 1.4 + fx * 9) * 0.1, s);
+  }
 
   // Пляж біля води.
   ctx.beginPath();
@@ -176,6 +186,10 @@ export function drawLand(ctx: CanvasRenderingContext2D, g: Geo, t: number): void
     outline(ctx, s, 0.8);
   }
 
+  // Морська зірочка й мушля на піску.
+  drawStar(ctx, x0 + (right - x0) * 0.09, top - 5 * s, 4.5 * s, s);
+  drawShell(ctx, x0 + (right - x0) * 0.13, top - 4 * s, 3.6 * s, s);
+
   // Головний пагорб.
   const ha = x0 + 34 * s;
   const hb = right - g.w * 0.02;
@@ -211,7 +225,22 @@ export function drawLand(ctx: CanvasRenderingContext2D, g: Geo, t: number): void
     ctx.quadraticCurveTo(x + 1 * s, yy - 5 * s, x + 2 * s, yy - 7 * s);
     ctx.stroke();
   }
+  // Камінчики й темніші плями в траві.
+  for (let i = 0; i < 6; i++) {
+    const x = ha + (hb - ha) * (0.18 + i * 0.13);
+    const yy = y(x) + (24 + ((i * 7) % 3) * 9) * s;
+    ctx.fillStyle = i % 2 ? 'rgba(46,110,58,0.35)' : C.rock;
+    ctx.beginPath();
+    ctx.ellipse(x, yy, (i % 2 ? 7 : 2.6) * s, (i % 2 ? 2.4 : 1.8) * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
+
+  // Кущики позаду паростків.
+  for (const [fx, r] of [[0.24, 8], [0.55, 10], [0.88, 8]] as const) {
+    const x = ha + (hb - ha) * fx;
+    drawBush(ctx, x, y(x) + 5 * s, r * s, C.land, s);
+  }
 
   // Травинки по гребеню.
   ctx.strokeStyle = CONFIG.outline.color;
@@ -259,29 +288,104 @@ export function drawLand(ctx: CanvasRenderingContext2D, g: Geo, t: number): void
     ctx.stroke();
   }
 
-  // Паростки — родичі Pip, різного розміру.
-  const sprouts: [number, number][] = [
-    [0.14, 10],
-    [0.3, 14],
-    [0.47, 11],
-    [0.66, 17],
-    [0.84, 13],
+  // Паростки — родичі Pip: задній ряд на гребені, передній нижче на схилі (більші).
+  const sprouts: [number, number, number][] = [
+    // [місце вздовж пагорба, розмір, наскільки нижче гребеня]
+    [0.08, 9, 2],
+    [0.2, 12, 3],
+    [0.33, 10, 2],
+    [0.44, 15, 3],
+    [0.58, 11, 2],
+    [0.7, 17, 3],
+    [0.82, 12, 2],
+    [0.94, 14, 3],
+    [0.27, 16, 22],
+    [0.5, 19, 30],
+    [0.63, 13, 18],
+    [0.78, 18, 34],
   ];
-  sprouts.forEach(([fx, size], i) => {
+  sprouts.forEach(([fx, size, dy], i) => {
     const x = ha + (hb - ha) * fx;
     const sway = Math.sin(t * 1.6 + i * 1.3) * 0.12;
-    drawSprout(ctx, x, y(x) + 3 * s, size * s, sway, s);
+    drawSprout(ctx, x, y(x) + dy * s, size * s, sway, s);
   });
 
-  // Маленький Pip-малюк сидить на схилі й гойдається.
-  const px = ha + (hb - ha) * 0.56;
-  const bh = 20 * s;
-  ctx.save();
-  ctx.translate(px, y(px) + bh * 0.3);
-  ctx.rotate(Math.sin(t * 1.3) * 0.06 - 0.1);
-  drawPip(ctx, bh, s * 0.45, t + 1.7, 'happy');
+  // Метелик пурхає над острівцем.
+  const mx = ha + (hb - ha) * (0.5 + Math.sin(t * 0.35) * 0.35);
+  const my = y(mx) - (26 + Math.sin(t * 1.7) * 8) * s;
+  const flap = Math.abs(Math.sin(t * 14));
+  ctx.fillStyle = '#FFE27A';
+  ctx.strokeStyle = CONFIG.outline.color;
+  ctx.lineWidth = lw(0.35);
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(mx + sgn * 2.6 * s * flap, my, 3 * s * (0.3 + flap * 0.7), 2.4 * s, sgn * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
   ctx.restore();
-  ctx.restore();
+}
+
+/** Круглий кущик із трьох «хмаринок» листя. */
+function drawBush(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, base: string, scale: number): void {
+  const blobs: [number, number, number][] = [
+    [-0.7, 0.15, 0.7],
+    [0.7, 0.15, 0.7],
+    [0, -0.25, 0.95],
+  ];
+  const shape = () => {
+    ctx.beginPath();
+    for (const [dx, dy, k] of blobs) {
+      ctx.moveTo(x + dx * r + k * r, y + dy * r);
+      ctx.arc(x + dx * r, y + dy * r, k * r, 0, Math.PI * 2);
+    }
+  };
+  shape();
+  outline(ctx, scale, 1.6);
+  shape();
+  ctx.fillStyle = base;
+  ctx.fill();
+  ctx.fillStyle = 'rgba(190,255,170,0.35)';
+  ctx.beginPath();
+  ctx.arc(x - 0.2 * r, y - 0.5 * r, 0.35 * r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Морська зірочка. */
+function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, scale: number): void {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 ? r * 0.45 : r;
+    ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.75);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#FF8E6E';
+  ctx.fill();
+  outline(ctx, scale, 0.6);
+}
+
+/** Мушля-гребінець. */
+function drawShell(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, scale: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y + r * 0.6);
+  ctx.arc(x, y, r, Math.PI * 1.05, Math.PI * 1.95);
+  ctx.closePath();
+  ctx.fillStyle = '#FFE9D6';
+  ctx.fill();
+  ctx.beginPath();
+  for (const a of [1.3, 1.5, 1.7]) {
+    ctx.moveTo(x, y + r * 0.6);
+    ctx.lineTo(x + Math.cos(a * Math.PI) * r * 0.9, y + Math.sin(a * Math.PI) * r * 0.9);
+  }
+  ctx.strokeStyle = '#E0B79A';
+  ctx.lineWidth = Math.max(1, r * 0.12);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x, y + r * 0.6);
+  ctx.arc(x, y, r, Math.PI * 1.05, Math.PI * 1.95);
+  ctx.closePath();
+  outline(ctx, scale, 0.6);
 }
 
 function drawSprout(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, sway: number, scale: number): void {
@@ -375,9 +479,10 @@ function pipBodyPath(ctx: CanvasRenderingContext2D, w: number, h: number): void 
   ctx.beginPath();
   // Вужча заокруглена верхівка, найширше місце нижче середини, м'яке широке дно.
   ctx.moveTo(0, -h / 2);
-  ctx.bezierCurveTo(w * 0.3, -h / 2, w * 0.5, -h * 0.22, w * 0.52, h * 0.16);
-  ctx.bezierCurveTo(w * 0.54, h * 0.44, w * 0.34, h / 2, 0, h / 2);
-  ctx.bezierCurveTo(-w * 0.34, h / 2, -w * 0.54, h * 0.44, -w * 0.52, h * 0.16);
+  // Низ витягнутий трохи нижче (до 0.64h) і круглий, як у яйця.
+  ctx.bezierCurveTo(w * 0.3, -h / 2, w * 0.5, -h * 0.22, w * 0.52, h * 0.14);
+  ctx.bezierCurveTo(w * 0.54, h * 0.46, w * 0.3, h * 0.64, 0, h * 0.64);
+  ctx.bezierCurveTo(-w * 0.3, h * 0.64, -w * 0.54, h * 0.46, -w * 0.52, h * 0.14);
   ctx.bezierCurveTo(-w * 0.5, -h * 0.22, -w * 0.3, -h / 2, 0, -h / 2);
   ctx.closePath();
 }
@@ -415,7 +520,7 @@ export function drawPip(
     for (const sgn of [-1, 1]) {
       const k = sgn * limbs.leg;
       ctx.save();
-      ctx.translate(sgn * w * 0.18, h * 0.42);
+      ctx.translate(sgn * w * 0.17, h * 0.55);
       ctx.rotate(k * 0.5);
       ctx.beginPath();
       ctx.ellipse(sgn * w * 0.03, h * 0.1, w * 0.12, h * 0.1, sgn * 0.25, 0, Math.PI * 2);
@@ -460,7 +565,7 @@ export function drawPip(
   // Темніший низ.
   ctx.fillStyle = C.pipShade;
   ctx.beginPath();
-  ctx.ellipse(0, h * 0.5, w * 0.62, h * 0.3, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, h * 0.66, w * 0.62, h * 0.32, 0, 0, Math.PI * 2);
   ctx.fill();
   // Світлий кант зліва.
   ctx.save();
