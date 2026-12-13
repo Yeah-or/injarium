@@ -306,7 +306,8 @@ export class Fisher {
         const e = u;
         this.pipPos = {
           x: lerp(this.from.x, this.to.x, e),
-          y: lerp(this.from.y, this.to.y, e) - Math.sin(Math.PI * e) * 95 * s,
+          // Дуга не вища за край екрана: Pip завжди видно.
+          y: lerp(this.from.y, this.to.y, e) - Math.sin(Math.PI * e) * Math.min(95 * s, Math.max(0, this.from.y - 64 * boatScale(g) * 0.75)),
         };
         this.pipRot = this.away * e * Math.PI * 1.6;
         B.mood = 'dizzy';
@@ -339,7 +340,7 @@ export class Fisher {
         const e = ease(u);
         this.pipPos = {
           x: lerp(this.from.x, pts.pip.x, e),
-          y: lerp(this.from.y, pts.pip.y, e) - Math.sin(Math.PI * u) * 70 * s,
+          y: lerp(this.from.y, pts.pip.y, e) - Math.sin(Math.PI * u) * Math.min(70 * s, Math.max(0, pts.pip.y - 64 * boatScale(g) * 0.75)),
         };
         this.pipRot = lerp(0, -this.away * Math.PI * 2, e);
         B.mood = 'happy';
