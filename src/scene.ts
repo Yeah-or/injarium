@@ -490,24 +490,42 @@ export function drawPip(
   const mw = mood === 'happy' ? 0.11 : 0.08;
   const md = mood === 'happy' ? 0.3 : 0.25;
   if (mood === 'strain') {
-    // Зціплені зуби.
-    ctx.beginPath();
-    ctx.roundRect(-w * 0.12, h * 0.11, w * 0.24, h * 0.1, w * 0.04);
-    ctx.fillStyle = '#fff';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-w * 0.12, h * 0.16);
-    ctx.lineTo(w * 0.12, h * 0.16);
-    for (const tx of [-0.04, 0.04]) {
-      ctx.moveTo(w * tx, h * 0.11);
-      ctx.lineTo(w * tx, h * 0.21);
+    // Тужиться: губи міцно стиснуті в хвилясту риску, щічки надуті й червоніють, над головою — риски зусилля.
+    const puff = 0.5 + 0.5 * Math.sin(t * 9);
+    ctx.save();
+    ctx.globalAlpha = 0.45 + 0.25 * puff;
+    ctx.fillStyle = '#FF6B6B';
+    for (const dx of [-0.29, 0.29]) {
+      ctx.beginPath();
+      ctx.ellipse(w * dx, h * 0.12, w * (0.1 + 0.015 * puff), h * (0.05 + 0.008 * puff), 0, 0, Math.PI * 2);
+      ctx.fill();
     }
+    ctx.restore();
     ctx.strokeStyle = '#111';
-    ctx.lineWidth = Math.max(1, w * 0.02);
-    ctx.stroke();
+    ctx.lineWidth = Math.max(1.6, w * 0.04);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.roundRect(-w * 0.12, h * 0.11, w * 0.24, h * 0.1, w * 0.04);
-    outline(ctx, scale, 0.75);
+    const mw2 = w * 0.1;
+    const my = h * 0.15;
+    for (let i = 0; i <= 4; i++) {
+      const x = -mw2 + (i / 4) * mw2 * 2;
+      const y = my + (i % 2 ? -1 : 1) * h * 0.018;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    // Риски зусилля над маківкою, що тремтять.
+    ctx.lineWidth = Math.max(1.4, w * 0.035);
+    const jit = Math.sin(t * 30) * w * 0.01;
+    for (const [ax, ay, ang] of [[-0.5, -0.42, -2.4], [0.5, -0.42, -0.74], [-0.58, -0.18, -2.9], [0.58, -0.18, -0.24]] as const) {
+      const x0 = w * ax + jit;
+      const y0 = h * ay;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x0 + Math.cos(ang) * w * 0.12, y0 + Math.sin(ang) * w * 0.12);
+      ctx.stroke();
+    }
     return;
   }
   const mouth = () => {

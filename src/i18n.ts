@@ -306,10 +306,16 @@ export function initLangSwitch(): void {
     o.textContent = LANG_NAMES[l];
     sel.append(o);
   }
+  const label = document.getElementById('lang-label');
+  const showLabel = () => {
+    if (label) label.textContent = LANG_NAMES[lang];
+  };
   sel.value = lang;
+  showLabel();
   sel.addEventListener('change', () => setLang(sel.value as Lang));
   onLangChange(() => {
     sel.value = lang;
+    showLabel();
     sel.setAttribute('aria-label', t('lang'));
   });
   sel.setAttribute('aria-label', t('lang'));
