@@ -42,8 +42,9 @@ export const CONFIG = {
   SOURCES: {
     choice: { label: 'Choice', color: '#FF8A3D', accent: '#FFD3AE' },
     sprout: { label: 'Sprout Fun', color: '#3BD97A', accent: '#C9F7DA' },
-    helix: { label: 'Helix', color: '#2747B0', accent: '#9DB2EE' },
-    other: { label: 'Інші', color: '#9B5DE5', accent: '#E0CCF8' },
+    helix: { label: 'Helix', color: '#3DB8F5', accent: '#C6ECFF' },
+    // Колір тла логотипа Injective.
+    other: { label: 'Інші', color: '#4A3DFF', accent: '#C9C4FF' },
   } as Record<Source, { label: string; color: string; accent: string }>,
 
   /**
@@ -121,7 +122,7 @@ export const CONFIG = {
   /** Де стоїть човен: частка ширини екрана. */
   BOAT_X_RATIO: 0.38,
   /** Додатковий множник розміру човна з Pip. */
-  BOAT_SCALE: 1.25,
+  BOAT_SCALE: 1.05,
   /** Яка частка висоти борту човна під водою (0..1). */
   BOAT_DRAFT: 0.42,
   /** Глибина гачка в спокої: частка висоти води. */
@@ -308,11 +309,6 @@ export const CONFIG = {
     skyHorizon: '#BFE7FB',
     cloud: '#FFFFFF',
     cloudShade: '#DCEFFB',
-    land: '#3B8A2A',
-    landTop: '#6CC04A',
-    landLight: '#9BE070',
-    landBack: '#2E6E3A',
-    landBackTop: '#4C9A4E',
     sand: '#F4D9A0',
     sandDark: '#D9B574',
     rock: '#AEB9C4',

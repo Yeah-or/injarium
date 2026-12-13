@@ -83,272 +83,95 @@ export function drawSky(ctx: CanvasRenderingContext2D, g: Geo, t: number): void 
   }
 }
 
-/** Острівець ліворуч (праворуч угорі журнал улову): пляж, два пагорби, трава, квіти, камінці й паростки — родичі Pip. */
+/** Маленький піщаний острівець серед моря з одним високим паростком (як острів із пальмою в мультиках). */
 export function drawLand(ctx: CanvasRenderingContext2D, g: Geo, t: number): void {
-  const s = g.scale;
   const top = g.waterTop;
-  const x0 = g.w * 0.78;
-  const right = g.w + 12;
-  const H = Math.min(top * 0.66, 92 * s + 22);
+  // Острівець разом із паростком має вміститися в смугу неба.
+  const s = Math.min(g.scale, (top - 8) / 112);
+  const cx = Math.max(70 * s + 10, g.w * 0.17);
+  const W = 92 * s;
+  const H = 30 * s;
   const lw = (k: number) => Math.max(1, CONFIG.outline.width * s * k);
-  // Малюємо як острів біля правого краю, але дзеркально — він стоїть біля лівого.
-  ctx.save();
-  ctx.translate(g.w, 0);
-  ctx.scale(-1, 1);
 
-  /** Профіль пагорба: 0 на лівому краю, найвище місце ближче до правого. */
-  const ridge = (xa: number, xb: number, h: number, x: number) => {
-    const u = Math.max(0, Math.min(1, (x - xa) / (xb - xa)));
-    return top - h * Math.pow(Math.sin(u * Math.PI * 0.62), 1.3);
-  };
-  const hill = (xa: number, xb: number, h: number) => {
+  // Піщаний горбик.
+  const mound = () => {
     ctx.beginPath();
-    ctx.moveTo(xa, top + 10);
-    for (let i = 0; i <= 40; i++) {
-      const x = xa + ((xb - xa) * i) / 40;
-      ctx.lineTo(x, ridge(xa, xb, h, x));
-    }
-    ctx.lineTo(right, ridge(xa, xb, h, right));
-    ctx.lineTo(right, top + 10);
+    ctx.moveTo(cx - W, top + 4);
+    ctx.bezierCurveTo(cx - W * 0.75, top - H * 0.55, cx - W * 0.4, top - H, cx, top - H);
+    ctx.bezierCurveTo(cx + W * 0.4, top - H, cx + W * 0.75, top - H * 0.55, cx + W, top + 4);
     ctx.closePath();
   };
-  const fillHill = (xa: number, xb: number, h: number, c0: string, c1: string) => {
-    const gr = ctx.createLinearGradient(0, top - h, 0, top);
-    gr.addColorStop(0, c0);
-    gr.addColorStop(1, c1);
-    hill(xa, xb, h);
-    ctx.fillStyle = gr;
-    ctx.fill();
-    outline(ctx, s, 1.2);
-  };
-
-  // Дальній пагорб — темніший, для глибини.
-  const bx = x0 + g.w * 0.06;
-  const bxb = right + g.w * 0.02;
-  const by = (x: number) => ridge(bx, bxb, H * 1.18, x);
-  fillHill(bx, bxb, H * 1.18, C.landBackTop, C.landBack);
-  // Кущики й паростки на дальньому пагорбі (дрібніші — вони далі).
-  for (const fx of [0.55, 0.8]) {
-    const x = bx + (bxb - bx) * fx;
-    drawBush(ctx, x, by(x) + 6 * s, 9 * s, C.landBack, s);
-  }
-  for (const [fx, size] of [[0.42, 8], [0.66, 10], [0.9, 9]] as const) {
-    const x = bx + (bxb - bx) * fx;
-    drawSprout(ctx, x, by(x) + 3 * s, size * s, Math.sin(t * 1.4 + fx * 9) * 0.1, s);
-  }
-
-  // Пляж біля води.
-  ctx.beginPath();
-  ctx.moveTo(x0 - 30 * s, top + 10);
-  ctx.quadraticCurveTo(x0 - 18 * s, top - 9 * s, x0 + 20 * s, top - 11 * s);
-  ctx.lineTo(right, top - 12 * s);
-  ctx.lineTo(right, top + 10);
-  ctx.closePath();
-  ctx.fillStyle = C.sand;
+  mound();
+  const gr = ctx.createLinearGradient(0, top - H, 0, top);
+  gr.addColorStop(0, '#FBE6B4');
+  gr.addColorStop(1, C.sand);
+  ctx.fillStyle = gr;
   ctx.fill();
   ctx.save();
+  mound();
   ctx.clip();
+  // Мокрий пісок біля води.
   ctx.fillStyle = C.sandDark;
-  ctx.fillRect(x0 - 40 * s, top - 3 * s, right - x0 + 60 * s, 20 * s);
+  ctx.fillRect(cx - W, top - 5 * s, W * 2, 12 * s);
   // Крапочки піску.
-  ctx.fillStyle = C.sandDark;
-  for (let i = 0; i < 14; i++) {
-    const px = x0 - 10 * s + ((i * 37) % 100) / 100 * (right - x0);
-    const py = top - 8 * s + ((i * 53) % 7) * s;
+  for (let i = 0; i < 12; i++) {
+    const px = cx - W * 0.7 + ((i * 37) % 100) / 100 * W * 1.4;
+    const py = top - H * 0.15 - ((i * 53) % 9) / 9 * H * 0.6;
     ctx.beginPath();
     ctx.arc(px, py, 1.1 * s + 0.4, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
-  ctx.beginPath();
-  ctx.moveTo(x0 - 30 * s, top + 10);
-  ctx.quadraticCurveTo(x0 - 18 * s, top - 9 * s, x0 + 20 * s, top - 11 * s);
-  ctx.lineTo(right, top - 12 * s);
+  mound();
   outline(ctx, s, 1.1);
 
-  // Камінці на пляжі.
-  for (const [fx, r] of [[0.015, 6], [0.03, 4], [0.2, 5]] as const) {
-    const px = x0 + (right - x0) * fx;
-    const py = top - 6 * s;
-    ctx.beginPath();
-    ctx.ellipse(px, py, r * 1.4 * s, r * s, 0, Math.PI, 0);
-    ctx.closePath();
-    ctx.fillStyle = C.rock;
-    ctx.fill();
-    ctx.save();
-    ctx.clip();
-    ctx.fillStyle = C.rockDark;
-    ctx.fillRect(px, py - r * s, r * 1.4 * s, r * s);
-    ctx.restore();
-    ctx.beginPath();
-    ctx.ellipse(px, py, r * 1.4 * s, r * s, 0, Math.PI, 0);
-    ctx.closePath();
-    outline(ctx, s, 0.8);
-  }
-
-  // Морська зірочка й мушля на піску.
-  drawStar(ctx, x0 + (right - x0) * 0.09, top - 5 * s, 4.5 * s, s);
-  drawShell(ctx, x0 + (right - x0) * 0.13, top - 4 * s, 3.6 * s, s);
-
-  // Головний пагорб.
-  const ha = x0 + 34 * s;
-  const hb = right - g.w * 0.02;
-  const y = (x: number) => ridge(ha, hb, H, x);
-  fillHill(ha, hb, H, C.landTop, C.land);
-
-  // Світлий відблиск уздовж гребеня й смужки трави.
-  ctx.save();
-  hill(ha, hb, H);
-  ctx.clip();
+  // Мушля, зірочка й камінчик.
+  drawStar(ctx, cx + W * 0.5, top - H * 0.32, 5 * s, s);
+  drawShell(ctx, cx - W * 0.55, top - H * 0.25, 4 * s, s);
   ctx.beginPath();
-  for (let i = 0; i <= 30; i++) {
-    const x = ha + ((hb - ha) * i) / 30;
-    const yy = y(x) + 7 * s;
-    if (i === 0) ctx.moveTo(x, yy);
-    else ctx.lineTo(x, yy);
-  }
-  ctx.strokeStyle = C.landLight;
-  ctx.globalAlpha = 0.55;
-  ctx.lineWidth = 5 * s;
-  ctx.lineCap = 'round';
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = C.land;
-  ctx.lineWidth = lw(0.6);
-  for (let i = 0; i < 9; i++) {
-    const x = ha + (hb - ha) * (0.12 + i * 0.095);
-    const yy = y(x) + (18 + ((i * 13) % 4) * 8) * s;
-    ctx.beginPath();
-    ctx.moveTo(x - 4 * s, yy);
-    ctx.quadraticCurveTo(x - 1 * s, yy - 6 * s, x, yy - 9 * s);
-    ctx.moveTo(x + 4 * s, yy);
-    ctx.quadraticCurveTo(x + 1 * s, yy - 5 * s, x + 2 * s, yy - 7 * s);
-    ctx.stroke();
-  }
-  // Камінчики й темніші плями в траві.
-  for (let i = 0; i < 6; i++) {
-    const x = ha + (hb - ha) * (0.18 + i * 0.13);
-    const yy = y(x) + (24 + ((i * 7) % 3) * 9) * s;
-    ctx.fillStyle = i % 2 ? 'rgba(46,110,58,0.35)' : C.rock;
-    ctx.beginPath();
-    ctx.ellipse(x, yy, (i % 2 ? 7 : 2.6) * s, (i % 2 ? 2.4 : 1.8) * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
+  ctx.ellipse(cx + W * 0.22, top - H * 0.72, 5 * s, 3.2 * s, 0, Math.PI, 0);
+  ctx.closePath();
+  ctx.fillStyle = C.rock;
+  ctx.fill();
+  outline(ctx, s, 0.7);
 
-  // Кущики позаду паростків.
-  for (const [fx, r] of [[0.24, 8], [0.55, 10], [0.88, 8]] as const) {
-    const x = ha + (hb - ha) * fx;
-    drawBush(ctx, x, y(x) + 5 * s, r * s, C.land, s);
-  }
-
-  // Травинки по гребеню.
-  ctx.strokeStyle = CONFIG.outline.color;
-  ctx.lineWidth = lw(0.6);
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 12; i++) {
-    const x = ha + (hb - ha) * (0.08 + i * 0.075);
-    const yy = y(x) + 1;
-    const sw = Math.sin(t * 2 + i) * 1.5 * s;
+  // Єдиний паросток: довге вигнуте стебло, як у пальми, і два великі листки на верхівці.
+  const bx = cx - W * 0.08;
+  const by = top - H * 0.96;
+  const sway = Math.sin(t * 1.2) * 0.05;
+  const len = 66 * s;
+  const tipX = bx + len * 0.22 + Math.sin(t * 1.2) * 3 * s;
+  const tipY = by - len;
+  const stem = () => {
     ctx.beginPath();
-    ctx.moveTo(x, yy);
-    ctx.lineTo(x - 2 * s + sw, yy - 6 * s);
-    ctx.moveTo(x + 2 * s, yy);
-    ctx.lineTo(x + 3 * s + sw, yy - 5 * s);
-    ctx.stroke();
-  }
-
-  // Квіточки.
-  const flowers: [number, number, string][] = [
-    [0.22, 14, '#FFFFFF'],
-    [0.4, 26, '#FFB3C7'],
-    [0.58, 16, '#FFE27A'],
-    [0.76, 30, '#FFFFFF'],
-    [0.9, 18, '#FFB3C7'],
-  ];
-  for (const [fx, dy, col] of flowers) {
-    const x = ha + (hb - ha) * fx;
-    const yy = y(x) + dy * s;
-    const r = 2.6 * s + 0.6;
-    ctx.fillStyle = col;
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2 + t * 0.3;
-      ctx.beginPath();
-      ctx.arc(x + Math.cos(a) * r, yy + Math.sin(a) * r, r * 0.75, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = CONFIG.outline.color;
-      ctx.lineWidth = lw(0.35);
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.arc(x, yy, r * 0.6, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFB938';
-    ctx.fill();
-    ctx.lineWidth = lw(0.35);
-    ctx.stroke();
-  }
-
-  // Паростки — родичі Pip: задній ряд на гребені, передній нижче на схилі (більші).
-  const sprouts: [number, number, number][] = [
-    // [місце вздовж пагорба, розмір, наскільки нижче гребеня]
-    [0.08, 9, 2],
-    [0.2, 12, 3],
-    [0.33, 10, 2],
-    [0.44, 15, 3],
-    [0.58, 11, 2],
-    [0.7, 17, 3],
-    [0.82, 12, 2],
-    [0.94, 14, 3],
-    [0.27, 16, 22],
-    [0.5, 19, 30],
-    [0.63, 13, 18],
-    [0.78, 18, 34],
-  ];
-  sprouts.forEach(([fx, size, dy], i) => {
-    const x = ha + (hb - ha) * fx;
-    const sway = Math.sin(t * 1.6 + i * 1.3) * 0.12;
-    drawSprout(ctx, x, y(x) + dy * s, size * s, sway, s);
-  });
-
-  // Метелик пурхає над острівцем.
-  const mx = ha + (hb - ha) * (0.5 + Math.sin(t * 0.35) * 0.35);
-  const my = y(mx) - (26 + Math.sin(t * 1.7) * 8) * s;
-  const flap = Math.abs(Math.sin(t * 14));
-  ctx.fillStyle = '#FFE27A';
-  ctx.strokeStyle = CONFIG.outline.color;
-  ctx.lineWidth = lw(0.35);
-  for (const sgn of [-1, 1]) {
-    ctx.beginPath();
-    ctx.ellipse(mx + sgn * 2.6 * s * flap, my, 3 * s * (0.3 + flap * 0.7), 2.4 * s, sgn * 0.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-/** Круглий кущик із трьох «хмаринок» листя. */
-function drawBush(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, base: string, scale: number): void {
-  const blobs: [number, number, number][] = [
-    [-0.7, 0.15, 0.7],
-    [0.7, 0.15, 0.7],
-    [0, -0.25, 0.95],
-  ];
-  const shape = () => {
-    ctx.beginPath();
-    for (const [dx, dy, k] of blobs) {
-      ctx.moveTo(x + dx * r + k * r, y + dy * r);
-      ctx.arc(x + dx * r, y + dy * r, k * r, 0, Math.PI * 2);
-    }
+    ctx.moveTo(bx, by + 2 * s);
+    ctx.bezierCurveTo(bx - len * 0.05, by - len * 0.45, bx + len * 0.28, by - len * 0.6, tipX, tipY);
   };
-  shape();
-  outline(ctx, scale, 1.6);
-  shape();
-  ctx.fillStyle = base;
-  ctx.fill();
-  ctx.fillStyle = 'rgba(190,255,170,0.35)';
-  ctx.beginPath();
-  ctx.arc(x - 0.2 * r, y - 0.5 * r, 0.35 * r, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.lineCap = 'round';
+  stem();
+  ctx.strokeStyle = CONFIG.outline.color;
+  ctx.lineWidth = 7 * s + lw(1.6);
+  ctx.stroke();
+  stem();
+  ctx.strokeStyle = C.pipStem;
+  ctx.lineWidth = 7 * s;
+  ctx.stroke();
+  // Кілька травинок біля основи.
+  ctx.strokeStyle = CONFIG.outline.color;
+  ctx.lineWidth = lw(0.6);
+  for (const dx of [-9, -5, 6, 10]) {
+    const sw = Math.sin(t * 2 + dx) * 1.2 * s;
+    ctx.beginPath();
+    ctx.moveTo(bx + dx * s, by + 3 * s);
+    ctx.lineTo(bx + dx * 1.3 * s + sw, by - 5 * s);
+    ctx.stroke();
+  }
+  ctx.save();
+  ctx.translate(tipX, tipY);
+  ctx.rotate(sway);
+  drawLeaf(ctx, 0, 0, 30 * s, -1, s);
+  drawLeaf(ctx, 0, 0, 36 * s, 1, s);
+  ctx.restore();
 }
 
 /** Морська зірочка. */
@@ -386,19 +209,6 @@ function drawShell(ctx: CanvasRenderingContext2D, x: number, y: number, r: numbe
   ctx.arc(x, y, r, Math.PI * 1.05, Math.PI * 1.95);
   ctx.closePath();
   outline(ctx, scale, 0.6);
-}
-
-function drawSprout(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, sway: number, scale: number): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(sway);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(0, -size * 0.6);
-  outline(ctx, scale, 0.9);
-  drawLeaf(ctx, 0, -size * 0.6, size * 0.75, -1, scale);
-  drawLeaf(ctx, 0, -size * 0.6, size * 0.9, 1, scale);
-  ctx.restore();
 }
 
 function drawLeaf(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, dir: -1 | 1, scale: number): void {
@@ -755,7 +565,8 @@ export interface BoatPoints {
 
 /** Масштаб човна з Pip: на малих екранах він зменшується повільніше за риб. */
 export function boatScale(g: Geo): number {
-  return Math.max(g.scale, 0.7) * CONFIG.BOAT_SCALE;
+  // Горщик із Pip над водою займає ~120 px при масштабі 1: не даємо йому вилізти за верх екрана.
+  return Math.min(Math.max(g.scale, 0.7) * CONFIG.BOAT_SCALE, (g.waterTop - 6) / 120);
 }
 
 /** Pip поза човном (летить або плаває). Нижня частина у воді видна крізь напівпрозору воду. */
