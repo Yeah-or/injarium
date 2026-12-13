@@ -6,6 +6,7 @@ import type { Fish } from './fish';
 import { Fisher } from './fishing';
 import { fx } from './fx';
 import { findBeauty } from './beauty';
+import { Megalodon } from './megalodon';
 import { drawBoat, drawLand, drawLineAndHook, drawPipFree, drawSky, drawWater, makeGeo, type BoatPoints, type Geo } from './scene';
 import { loadSprites } from './sprites';
 import { formatUsd, initCatchUi } from './ui';
@@ -47,21 +48,32 @@ resize();
 // ---------- Банер кита ----------
 
 let bannerTimer = 0;
-ocean.events.onWhale = (f) => {
+function showBanner(title: string, tx: { usd: number; token: string; from: string }, cls = ''): void {
   whaleBanner.textContent = '';
-  const title = document.createElement('strong');
-  title.textContent = 'Кит у воді!';
+  whaleBanner.className = cls;
+  const head = document.createElement('strong');
+  head.textContent = title;
   const sum = document.createElement('span');
   sum.className = 'sum';
-  sum.textContent = `${formatUsd(f.tx.usd)} ${f.tx.token}`;
+  sum.textContent = `${formatUsd(tx.usd)} ${tx.token}`;
   const from = document.createElement('span');
   from.className = 'from';
-  from.textContent = f.tx.from;
-  whaleBanner.append(title, sum, from);
+  from.textContent = tx.from;
+  whaleBanner.append(head, sum, from);
+  // Перезапуск анімації появи.
+  void whaleBanner.offsetWidth;
   whaleBanner.classList.add('show');
   window.clearTimeout(bannerTimer);
   bannerTimer = window.setTimeout(() => whaleBanner.classList.remove('show'), CONFIG.WHALE_BANNER_SEC * 1000);
+}
+ocean.events.onWhale = (f) => {
+  if (!mega.active) showBanner('Кит у воді!', f.tx);
 };
+
+// ---------- Мегалодон ----------
+
+const mega = new Megalodon();
+mega.onAppear = (tx) => showBanner('Мегалодон пропливає по дну!', tx, 'mega');
 
 // ---------- Золоті рибки ----------
 
@@ -81,6 +93,7 @@ function addTx(tx: Parameters<Ocean['add']>[0], g: Geo): void {
     ocean.add(tx, g, { silent: true, startAge: Math.random() * 5 });
     return;
   }
+  if (tx.usd >= CONFIG.MEGALODON.minUsd) mega.trigger(tx);
   const b = findBeauty(tx);
   const golden = !!b && t - lastGold >= CONFIG.BEAUTY.minGapSec;
   if (golden) {
@@ -158,6 +171,7 @@ function tick(dt: number): void {
   // Риболовля рахується від кінчика вудки з минулого кадру: різниця в один кадр непомітна.
   fisher.update(dt, g, pts, t);
   ocean.update(dt, g);
+  mega.update(dt);
   fx.surface = g.waterTop;
   fx.update(dt);
 
@@ -174,6 +188,8 @@ function tick(dt: number): void {
       else f.draw(ctx, g);
     }
   }
+  // Мегалодон на самому дні — поверх звичайних риб, але під золотими й тими, що на гачку.
+  mega.draw(ctx, g, t);
   for (const f of front) if (!f.caught) f.draw(ctx, g);
   fx.draw(ctx);
 
@@ -201,4 +217,6 @@ fpsEl.hidden = !showFps;
 requestAnimationFrame(frame);
 
 // Для налагодження з консолі браузера.
-Object.assign(window, { ocean, fisher, fx, tick, findBeauty });
+Object.assign(window, { ocean, fisher, fx, tick, findBeauty, mega });
+// ?mega=1 — мегалодон одразу після старту (для перевірки).
+if (params.has('mega')) mega.trigger({ ...randomTx('whale'), usd: 250_000 });

@@ -31,6 +31,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
   pointer-events: none; white-space: nowrap; max-width: calc(100vw - 24px);
 }
 #whale-banner.show { transform: translate(-50%, 0); visibility: visible; transition: transform 0.45s cubic-bezier(.2,1.4,.4,1); }
+#whale-banner.mega { background: #3A4A5E; color: #E8EEF6; }
 #whale-banner strong { font-weight: 700; }
 #whale-banner .sum { font-weight: 700; font-size: 16px; }
 #whale-banner .from { opacity: 0.75; font-size: 12px; }
