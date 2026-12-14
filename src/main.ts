@@ -7,11 +7,13 @@ import { Fisher } from './fishing';
 import { fx } from './fx';
 import { findBeauty } from './beauty';
 import { Megalodon } from './megalodon';
-import { drawBoat, drawLand, drawLineAndHook, drawPipFree, drawSky, drawWater, makeGeo, type BoatPoints, type Geo } from './scene';
+import { boatScale, drawBoat, drawLand, drawLineAndHook, drawPipFree, drawSky, drawWater, makeGeo, type BoatPoints, type Geo } from './scene';
 import { loadSprites } from './sprites';
 import { formatUsd, initCatchUi } from './ui';
 import { initLangSwitch, onLangChange, t as tr } from './i18n';
 import { initTooltip } from './tooltip';
+import { initInteract } from './interact';
+import { initBet, type Bet } from './bet';
 import { onTradeTxResolved } from './tradeTx';
 import type { Tx } from './types';
 
@@ -96,8 +98,11 @@ function showBanner(title: string, tx: { usd: number; token: string; from: strin
   window.clearTimeout(bannerTimer);
   bannerTimer = window.setTimeout(() => whaleBanner.classList.remove('show'), CONFIG.WHALE_BANNER_SEC * 1000);
 }
+/** Ставка на кита (створюється, коли відомо, наживо чи демо). */
+let bet: Bet | undefined;
 ocean.events.onWhale = (f) => {
   if (!mega.active) showBanner(tr('banner.whale'), f.tx);
+  bet?.whale();
 };
 
 // ---------- Мегалодон ----------
@@ -163,6 +168,7 @@ function renderBadge(): void {
     : badgeMode.why
       ? tr('badge.demoFail', { why: badgeMode.why })
       : tr('badge.demoTitle');
+  bet?.refresh();
 }
 onLangChange(renderBadge);
 
@@ -197,6 +203,7 @@ else {
     })
     .catch((e) => startDemo(`SDK: ${(e as Error).message}`));
 }
+bet = initBet(() => !badgeMode.live);
 
 // ---------- Головний цикл ----------
 
@@ -207,6 +214,10 @@ let fpsTime = 0;
 let workMs = 0;
 const p0 = { x: geo.w * CONFIG.BOAT_X_RATIO, y: geo.waterTop * 0.5 };
 let pts: BoatPoints = { tip: p0, hold: p0, pip: p0 };
+initInteract(canvas, ocean, () => geo, () => {
+  const p = fisher.boat.pipOut ? fisher.pipPos : pts.pip;
+  return { x: p.x, y: p.y, r: 36 * boatScale(geo) };
+});
 
 // Стежимо за справжньою тривалістю кадрів (а не лише за роботою JS: малювання на GPU теж рахується).
 let qTime = 0;
@@ -269,6 +280,7 @@ function tick(dt: number): void {
   drawSky(ctx, g, t);
   drawLand(ctx, g, t);
   drawWater(ctx, g, t);
+  ocean.drawCrumbs(ctx, g);
 
   // Великі позаду, дрібні попереду; золоті й ті, що на гачку, — поверх усіх.
   const buckets = ocean.buckets;

@@ -14,7 +14,7 @@ export interface Tooltip {
 }
 
 /** Найближча до точки рибка (дрібні й золоті — пріоритетніші, бо намальовані поверх). */
-function fishAt(ocean: Ocean, g: Geo, x: number, y: number): Fish | null {
+export function fishAt(ocean: Ocean, g: Geo, x: number, y: number): Fish | null {
   let best: Fish | null = null;
   let bestD = Infinity;
   for (const b of ocean.buckets) {

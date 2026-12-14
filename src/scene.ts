@@ -84,11 +84,23 @@ export function drawSky(ctx: CanvasRenderingContext2D, g: Geo, t: number): void 
 }
 
 /** Маленький піщаний острівець серед моря з одним високим паростком (як острів із пальмою в мультиках). */
+/** Розміри острівця: масштаб і центр (паросток на ньому має вміститися в смугу неба). */
+function islandMetrics(g: Geo): { s: number; cx: number } {
+  const s = Math.min(g.scale, (g.waterTop - 8) / 112);
+  return { s, cx: Math.max(70 * s + 10, g.w * 0.17) };
+}
+
+/** Прямокутник довкола паростка на острові (для наведення мишею). */
+export function islandSproutBox(g: Geo): { x0: number; y0: number; x1: number; y1: number } {
+  const { s, cx } = islandMetrics(g);
+  const bx = cx - 92 * s * 0.08;
+  const by = g.waterTop - 30 * s * 0.96;
+  return { x0: bx - 30 * s, y0: by - 66 * s - 26 * s, x1: bx + 66 * s * 0.22 + 42 * s, y1: by + 6 * s };
+}
+
 export function drawLand(ctx: CanvasRenderingContext2D, g: Geo, t: number): void {
   const top = g.waterTop;
-  // Острівець разом із паростком має вміститися в смугу неба.
-  const s = Math.min(g.scale, (top - 8) / 112);
-  const cx = Math.max(70 * s + 10, g.w * 0.17);
+  const { s, cx } = islandMetrics(g);
   const W = 92 * s;
   const H = 30 * s;
   const lw = (k: number) => Math.max(1, CONFIG.outline.width * s * k);

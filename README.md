@@ -10,6 +10,11 @@ clay pot, fishes for "golden fish": transactions with a pretty amount or a prett
 - Real Injective mainnet transactions in real time, with no backend and no wallets.
 - Hover a fish (tap it on a phone) to see the type, amount, platform, sender and a link to
   [Injective Explorer](https://explorer.injective.network/). Clicking a fish opens its transaction.
+- Click the water to drop food: nearby fish swim over and eat it. A quick swipe through the water scares the fish away.
+- Hover the sprout on the island for a link to [Sprout Fun](https://sprout.fun/); Pip can link to its own site too
+  (`LINKS` in the config).
+- Whale bet (bottom right): guess whether a whale swims by in the next 3 minutes. Just for fun: no money, the score is
+  kept only in your browser.
 - Languages: English (default), Українська, 中文, Español (switcher at the top left, or `?lang=en|uk|zh|es`).
 
 ## How it works
@@ -144,6 +149,7 @@ All numbers, limits, speeds and colors are in [`src/config.ts`](src/config.ts). 
 | Behavior: schools, predators, limits | `BEHAVIOR`, `LIMITS` |
 | Megalodon | `MEGALODON` |
 | Fish colors by transaction type, platform names, scene colors | `TYPES`, `SOURCES`, `colors` |
+| Food, scaring, whale bet, sprout and Pip links | `INTERACT`, `BET`, `LINKS` |
 | Smoothness (automatic quality) | `QUALITY` |
 
 **URL parameters:** `?demo=1` demo · `?lang=uk` language · `?fps=1` fps counter · `?q=0…4` fixed quality ·
@@ -170,6 +176,8 @@ src/
   megalodon.ts   megalodon
   scene.ts       sky, island, water, pot, Pip
   tooltip.ts     the tooltip over a fish
+  interact.ts    food, scaring, sprout and Pip links
+  bet.ts         whale bet
   ui.ts          catch banner, log, legend
   i18n.ts        translations
   sprites.ts     PNG sprites from public/assets/

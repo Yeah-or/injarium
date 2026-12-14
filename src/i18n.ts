@@ -73,6 +73,16 @@ const uk = {
   'tip.open': 'Відкрити в Explorer ↗',
   'tip.demo': 'Демо-транзакція: посилання немає',
   'tip.hint': 'Наведіть на рибку, щоб побачити транзакцію',
+  'link.sprout': 'Перейти на Sprout Fun ↗',
+  'link.pip': 'Сайт Pip ↗',
+  'bet.aria': 'Ставка на кита',
+  'bet.q': 'Кит ({sum}+) за {min} хв?',
+  'bet.yes': 'Так',
+  'bet.no': 'Ні',
+  'bet.wait': 'Ваша ставка: {choice} · {time}',
+  'bet.won': 'Вгадали! 🎉',
+  'bet.lost': 'Цього разу ні',
+  'bet.scoreTitle': 'Вгадано / усього ставок',
 };
 
 type Dict = Record<keyof typeof uk, string>;
@@ -141,6 +151,16 @@ const en: Dict = {
   'tip.open': 'Open in Explorer ↗',
   'tip.demo': 'Demo transaction: no link',
   'tip.hint': 'Hover a fish to see its transaction',
+  'link.sprout': 'Open Sprout Fun ↗',
+  'link.pip': "Visit Pip's site ↗",
+  'bet.aria': 'Whale bet',
+  'bet.q': 'Whale ({sum}+) within {min} min?',
+  'bet.yes': 'Yes',
+  'bet.no': 'No',
+  'bet.wait': 'Your bet: {choice} · {time}',
+  'bet.won': 'You guessed it! 🎉',
+  'bet.lost': 'Not this time',
+  'bet.scoreTitle': 'Guessed / total bets',
 };
 
 const zh: Dict = {
@@ -207,6 +227,16 @@ const zh: Dict = {
   'tip.open': '在浏览器中查看 ↗',
   'tip.demo': '演示交易：没有链接',
   'tip.hint': '把鼠标移到鱼上查看交易',
+  'link.sprout': '前往 Sprout Fun ↗',
+  'link.pip': 'Pip 官网 ↗',
+  'bet.aria': '鲸鱼竞猜',
+  'bet.q': '{min} 分钟内会出现鲸鱼（{sum}+）吗？',
+  'bet.yes': '会',
+  'bet.no': '不会',
+  'bet.wait': '你的选择：{choice} · {time}',
+  'bet.won': '猜对了！🎉',
+  'bet.lost': '这次没猜中',
+  'bet.scoreTitle': '猜中 / 总次数',
 };
 
 const es: Dict = {
@@ -273,6 +303,16 @@ const es: Dict = {
   'tip.open': 'Abrir en Explorer ↗',
   'tip.demo': 'Transacción demo: sin enlace',
   'tip.hint': 'Pasa el cursor sobre un pez para ver su transacción',
+  'link.sprout': 'Abrir Sprout Fun ↗',
+  'link.pip': 'Sitio de Pip ↗',
+  'bet.aria': 'Apuesta por la ballena',
+  'bet.q': '¿Ballena ({sum}+) en {min} min?',
+  'bet.yes': 'Sí',
+  'bet.no': 'No',
+  'bet.wait': 'Tu apuesta: {choice} · {time}',
+  'bet.won': '¡Acertaste! 🎉',
+  'bet.lost': 'Esta vez no',
+  'bet.scoreTitle': 'Aciertos / apuestas',
 };
 
 const DICTS: Record<Lang, Dict> = { uk, en, zh, es };

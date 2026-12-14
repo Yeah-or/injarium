@@ -737,9 +737,10 @@ function tailSweep(a: Anim, lag = 1.4): number {
 
 function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, a: Anim): void {
   const C = CONFIG.colors;
-  // Тіло акули гнеться вбік, тому збоку видно лише ледь помітну хвилю.
-  const amp = 0.035;
-  const bend = (x: number) => waveAt(x, a, amp, 2.4);
+  // Акула пливе S-подібною хвилею: голова ледь водить, задня половина й хвіст розмашисто б'ють.
+  const amp = 0.065;
+  const k = 2.9;
+  const bend = (x: number) => waveAt(x, a, amp, k);
   const P = bentPath(ctx, L, bend);
   const fill = (color: string) => {
     ctx.fillStyle = color;
@@ -748,7 +749,11 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
 
   // Хвіст — одне ціле з тілом: корінь іде за хвилею, лопаті повертаються навколо нього.
   const tx = -0.34;
-  const T = tailFrame(L, tx, bend(tx), waveSlope(tx, a, amp, 2.4) * 1.5 + Math.sin(a.beat - 1.5) * 0.07 * a.effort);
+  const eff = Math.min(1.4, a.effort);
+  const T0 = tailFrame(L, tx, bend(tx), waveSlope(tx, a, amp, k) * 1.9 + Math.sin(a.beat - 1.6) * 0.17 * eff);
+  // Лопаті гнучкі: кінчики трохи запізнюються за коренем і вигинаються, як справжній плавець.
+  const flex = Math.sin(a.beat - 2.5) * 0.05 * eff;
+  const T = (x: number, y: number): [number, number] => T0(x, y + flex * (x / 0.25) * (x / 0.25));
   const pt = (x: number, y: number): [number, number] => [x * L, (y + bend(x)) * L];
 
   // Перший спинний плавець, відкинутий назад, і маленький другий.
@@ -781,7 +786,7 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   // Грудний плавець-серп виходить з-під тіла й плавно гойдається навколо кореня (без деформацій).
   ctx.save();
   ctx.translate(L * 0.2, L * (0.075 + bend(0.2)));
-  ctx.rotate(Math.sin(a.t * 1.3) * 0.09 + 0.04);
+  ctx.rotate(Math.sin(a.t * 1.3) * 0.09 + 0.04 + Math.sin(a.beat * 0.5) * 0.06 * Math.min(1.4, a.effort));
   const pec = () => {
     ctx.beginPath();
     ctx.moveTo(0, -L * 0.01);
@@ -865,6 +870,29 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   ctx.beginPath();
   P.m(0.36, -0.1);
   P.q(0.15, -0.13, -0.08, -0.1);
+  ctx.stroke();
+  // Хвіст: тонкі промені в лопатях, темніша задня кромка й відблиск на передньому краї верхньої лопаті.
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(20, 28, 40, 0.22)';
+  ctx.lineWidth = Math.max(0.8, L * 0.006);
+  for (const [ex, ey] of [[-0.2, -0.2], [-0.17, -0.13], [-0.145, -0.07], [-0.15, 0.06], [-0.165, 0.1]]) {
+    ctx.beginPath();
+    ctx.moveTo(...T(-0.03, ey * 0.12));
+    ctx.quadraticCurveTo(...T(ex * 0.55, ey * 0.55), ...T(ex, ey));
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(20, 28, 40, 0.28)';
+  ctx.lineWidth = Math.max(1, L * 0.018);
+  ctx.beginPath();
+  ctx.moveTo(...T(-0.25, -0.255));
+  ctx.bezierCurveTo(...T(-0.2, -0.14), ...T(-0.155, -0.05), ...T(-0.128, -0.006));
+  ctx.bezierCurveTo(...T(-0.148, 0.03), ...T(-0.17, 0.08), ...T(-0.18, 0.125));
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+  ctx.lineWidth = Math.max(1, L * 0.01);
+  ctx.beginPath();
+  ctx.moveTo(...T(-0.03, -0.045));
+  ctx.bezierCurveTo(...T(-0.08, -0.07), ...T(-0.16, -0.16), ...T(-0.225, -0.24));
   ctx.stroke();
   ctx.restore();
   body();

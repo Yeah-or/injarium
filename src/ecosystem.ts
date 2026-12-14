@@ -8,6 +8,24 @@ import type { Tx } from './types';
 const B = CONFIG.BEHAVIOR;
 const RANK: Record<Kind, number> = Object.fromEntries(KINDS.map((k, i) => [k.kind, i])) as Record<Kind, number>;
 const SHARK = RANK.shark;
+const U = CONFIG.INTERACT;
+
+/** Крихта корму, яку кинув глядач. */
+interface Crumb {
+  x: number;
+  y: number;
+  age: number;
+  life: number;
+  wob: number;
+  eaten: boolean;
+}
+
+/** Місце, де глядач різко махнув мишею чи пальцем: риби поруч кидаються врозтіч. */
+interface Scare {
+  x: number;
+  y: number;
+  age: number;
+}
 
 /** Проста просторова сітка: пошук сусідів без перебору всіх пар. */
 class Grid {
@@ -74,6 +92,96 @@ export class Ocean {
   events: OceanEvents = {};
   /** Риб забагато — акули голодні. */
   frenzy = false;
+  /** Корм від глядача й місця, де він налякав рибу. */
+  crumbs: Crumb[] = [];
+  private scares: Scare[] = [];
+  /** Коли рибка востаннє з'їла крихту (час життя рибки): після цього кілька миттєвостей не їсть. */
+  private snacked = new WeakMap<Fish, number>();
+
+  /** Кинути жменьку корму в точку (x, y). */
+  feed(x: number, y: number, g: Geo): void {
+    const s = g.scale;
+    const y0 = Math.max(g.waterTop + 6 * s, y);
+    for (let i = 0; i < U.crumbs; i++) {
+      this.crumbs.push({ x: x + rand(-1, 1) * U.crumbSpread * s, y: y0 + rand(-0.6, 0.6) * U.crumbSpread * s, age: -i * U.crumbStagger, life: rand(0.8, 1.2) * U.crumbLifeSec, wob: Math.random() * 6, eaten: false });
+    }
+    if (this.crumbs.length > U.maxCrumbs) this.crumbs.splice(0, this.crumbs.length - U.maxCrumbs);
+    if (y0 - g.waterTop < 30 * s) fx.splash(x, g.waterTop, s, 0.35);
+    else fx.bubbles(x, y0, 3, s);
+  }
+
+  /** Різкий рух у точці (x, y): риби поруч тікають. */
+  scare(x: number, y: number): void {
+    this.scares.push({ x, y, age: 0 });
+    if (this.scares.length > 12) this.scares.shift();
+  }
+
+  /** Крихти корму: повільно тонуть і погойдуються. */
+  drawCrumbs(ctx: CanvasRenderingContext2D, g: Geo): void {
+    if (!this.crumbs.length) return;
+    const s = g.scale;
+    const r = U.crumbSize * s;
+    ctx.lineWidth = Math.max(1, 1.1 * s);
+    ctx.strokeStyle = CONFIG.outline.color;
+    for (const c of this.crumbs) {
+      if (c.age < 0 || c.eaten) continue;
+      ctx.globalAlpha = Math.min(1, c.age * 4, (c.life - c.age) / 1.5);
+      ctx.fillStyle = CONFIG.colors.crumb;
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, r, r * 0.8, c.wob, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.beginPath();
+      ctx.arc(c.x - r * 0.3, c.y - r * 0.3, r * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private updateCrumbs(dt: number, g: Geo): void {
+    const s = g.scale;
+    for (const c of this.crumbs) {
+      c.age += dt;
+      if (c.age <= 0) continue;
+      if (c.y < g.h - 20 * s) {
+        c.y += U.crumbSinkSpeed * s * dt;
+        c.x += Math.sin(c.age * 2.2 + c.wob) * 8 * s * dt;
+      }
+    }
+    this.crumbs = this.crumbs.filter((c) => !c.eaten && c.age < c.life);
+    for (const sc of this.scares) sc.age += dt;
+    this.scares = this.scares.filter((sc) => sc.age < U.scareSec);
+  }
+
+  /** Найближча крихта в радіусі для рибки, що хоче поїсти. */
+  private nearestCrumb(f: Fish, g: Geo): Crumb | null {
+    const r = U.smellRadius * g.scale;
+    let best: Crumb | null = null;
+    let bestD = r * r;
+    for (const c of this.crumbs) {
+      if (c.age < 0 || c.eaten) continue;
+      const dx = c.x - f.x;
+      const dy = c.y - f.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD) {
+        bestD = d2;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /** Свіжий переляк поруч з рибою. */
+  private scareNear(f: Fish, g: Geo): Scare | null {
+    const r = U.scareRadius * g.scale;
+    for (const sc of this.scares) {
+      const dx = f.x - sc.x;
+      const dy = f.y - sc.y;
+      if (dx * dx + dy * dy < r * r) return sc;
+    }
+    return null;
+  }
 
   /** Сусіди в радіусі (для риболовлі). */
   nearby(x: number, y: number, r: number, cb: (f: Fish) => void): void {
@@ -192,6 +300,7 @@ export class Ocean {
 
   update(dt: number, g: Geo): void {
     this.updateClouds(dt);
+    this.updateCrumbs(dt, g);
     this.active.length = 0;
     for (const b of this.buckets) for (const f of b) if (!f.dismissed) this.active.push(f);
     this.grid.rebuild(g, this.active);
@@ -264,15 +373,16 @@ export class Ocean {
     else if (f.y > zBot) dvy -= Math.min(1, (f.y - zBot) / 60) * cruise * 0.8;
     let turn = m.turn;
 
-    // 1. Втеча від хижака поруч.
-    const predator = this.nearestPredator(f, g);
+    // 1. Втеча від хижака поруч (або від різкого руху глядача — для дрібних і середніх риб).
+    const scared = f.rank <= RANK.ray ? this.scareNear(f, g) : null;
+    const predator = this.nearestPredator(f, g) ?? scared;
     if (predator) {
       f.state = 'flee';
       f.target = null;
       const dx = f.x - predator.x;
       const dy = f.y - predator.y;
       const d = Math.hypot(dx, dy) || 1;
-      const sp = cruise * B.flee.speed;
+      const sp = cruise * B.flee.speed * (scared && predator === scared ? U.scareSpeed : 1);
       dvx = (dx / d) * sp;
       dvy = (dy / d) * sp * 0.8;
       f.cruiseDir = dx >= 0 ? 1 : -1;
@@ -281,9 +391,33 @@ export class Ocean {
       f.state = 'wander';
     }
 
-    // 2. Полювання.
+    // 2. Корм від глядача: дрібні рибки підпливають і з'їдають крихти.
+    let feeding = false;
+    const full = (this.snacked.get(f) ?? -99) > f.age - U.snackPauseSec;
+    if (!predator && !full && (f.kind === 'fry' || f.kind === 'fish')) {
+      const c = this.nearestCrumb(f, g);
+      if (c) {
+        feeding = true;
+        const dx = c.x - f.mouthX(g);
+        const dy = c.y - f.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const sp = cruise * U.feedSpeed * Math.min(1, d / (20 * s) + 0.35);
+        dvx = (dx / d) * sp;
+        dvy = (dy / d) * sp;
+        f.cruiseDir = dx >= 0 ? 1 : -1;
+        turn *= 2.5;
+        if (d < f.size(g) * 0.12 + U.crumbSize * s) {
+          c.eaten = true;
+          this.snacked.set(f, f.age);
+          f.mouth = 1;
+          fx.bubbles(c.x, c.y, 2, s);
+        }
+      }
+    }
+
+    // 3. Полювання.
     const diet = B.diet[f.kind];
-    if (!predator && diet.length) {
+    if (!predator && !feeding && diet.length) {
       if (f.kind === 'whale') {
         const ty = this.whaleFeed(f, g);
         if (ty !== null) {
@@ -305,7 +439,7 @@ export class Ocean {
       }
     }
 
-    // 3. Великі не налазять одне на одного.
+    // 4. Великі не налазять одне на одного.
     if (f.rank >= RANK.ray) {
       const r = f.size(g) * 0.7;
       this.grid.near(f.x, f.y, r, (o) => {
@@ -320,8 +454,8 @@ export class Ocean {
       });
     }
 
-    // 4. Зграя мальків.
-    if (f.kind === 'fry' && f.state !== 'flee') {
+    // 5. Зграя мальків.
+    if (f.kind === 'fry' && f.state !== 'flee' && !feeding) {
       const r = B.school.radius * s;
       let n = 0;
       let ax = 0;

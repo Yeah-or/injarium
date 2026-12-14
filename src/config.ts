@@ -41,6 +41,35 @@ export const CONFIG = {
    * Де зроблена транзакція — від цього залежить колір риби.
    * Акули й кити зберігають свій вигляд, але спина в них відтінена кольором платформи.
    */
+  /** Ставка на кита: за скільки хвилин має з'явитися кит і скільки секунд показувати результат. */
+  BET: {
+    minutes: 3,
+    resultSec: 8,
+  },
+
+  /** Взаємодія з глядачем: корм (клік по воді) і переляк (різкий рух мишею чи пальцем). */
+  INTERACT: {
+    /** Скільки крихт за один клік, на скільки px розсипаються, розмір і швидкість, з якою тонуть (px/с). */
+    crumbs: 12,
+    crumbSpread: 22,
+    /** Крихти сиплються по черзі, з такою паузою (с). Після крихти рибка стільки секунд не їсть. */
+    crumbStagger: 0.07,
+    snackPauseSec: 1.2,
+    crumbSize: 2.8,
+    crumbSinkSpeed: 14,
+    /** Скільки живе крихта, якщо її ніхто не з'їв (с), і скільки крихт найбільше одночасно. */
+    crumbLifeSec: 16,
+    maxCrumbs: 60,
+    /** З якої відстані рибка помічає корм (px) і наскільки швидше пливе до нього. */
+    smellRadius: 230,
+    feedSpeed: 1.5,
+    /** Швидкість руху (px/с), з якої він лякає рибу; радіус переляку; скільки він триває; прискорення втечі. */
+    scareMinSpeed: 1300,
+    scareRadius: 130,
+    scareSec: 0.7,
+    scareSpeed: 1.25,
+  },
+
   /** Назви платформ (показуються в підказці поруч із типом транзакції). */
   SOURCES: {
     choice: 'Choice',
@@ -87,6 +116,11 @@ export const CONFIG = {
   EXPLORER_BLOCK_URL: 'https://explorer.injective.network/block/{block}',
   /** Адреса сайту для кнопки «Поділитися в X». */
   SITE_URL: 'https://yeah-or.github.io/injarium/',
+  /** Куди ведуть паросток на острові й Pip, коли на них навести. Порожній рядок — без посилання. */
+  LINKS: {
+    sprout: 'https://sprout.fun/',
+    pip: '',
+  },
 
   /** Риболовля Pip. Відстані — px при масштабі 1, глибина — частка висоти води. */
   FISHING: {
@@ -202,7 +236,7 @@ export const CONFIG = {
       fry: { turn: 3.2, meander: 0.22, meanderHz: 0.9, speedVar: 0.15, glide: 0, glideHz: 0, bob: 1.5 },
       fish: { turn: 2, meander: 0.18, meanderHz: 0.4, speedVar: 0.2, glide: 0.45, glideHz: 0.32, bob: 1.5 },
       ray: { turn: 0.9, meander: 0.24, meanderHz: 0.2, speedVar: 0.25, glide: 0.5, glideHz: 0.16, bob: 0 },
-      shark: { turn: 0.75, meander: 0.14, meanderHz: 0.15, speedVar: 0.15, glide: 0.2, glideHz: 0.12, bob: 0 },
+      shark: { turn: 0.85, meander: 0.22, meanderHz: 0.17, speedVar: 0.25, glide: 0.2, glideHz: 0.12, bob: 1.5 },
       whale: { turn: 0.35, meander: 0.12, meanderHz: 0.07, speedVar: 0.12, glide: 0.15, glideHz: 0.06, bob: 0 },
     } as Record<Kind, { turn: number; meander: number; meanderHz: number; speedVar: number; glide: number; glideHz: number; bob: number }>,
     /** Частота змахів хвостом (рад/с при звичайній швидкості): мальки — часто, кит — повільно. */
@@ -213,11 +247,12 @@ export const CONFIG = {
       fry: { perSec: 0.1, boost: 1.1, decay: 1.6 },
       fish: { perSec: 0.04, boost: 0.7, decay: 1.2 },
       ray: { perSec: 0, boost: 0, decay: 1 },
-      shark: { perSec: 0, boost: 0, decay: 1 },
+      // Акула зрідка робить потужний ривок хвостом і знову ковзає.
+      shark: { perSec: 0.05, boost: 0.9, decay: 0.8 },
       whale: { perSec: 0, boost: 0, decay: 1 },
     } as Record<Kind, { perSec: number; boost: number; decay: number }>,
     /** Як швидко риба розвертається (1/с) і повертає носом угору-вниз. */
-    faceRate: { plankton: 1, fry: 9, fish: 6, ray: 3, shark: 2.4, whale: 1.4 } as Record<Kind, number>,
+    faceRate: { plankton: 1, fry: 9, fish: 6, ray: 3, shark: 3, whale: 1.4 } as Record<Kind, number>,
     pitchRate: { plankton: 1, fry: 6, fish: 5, ray: 2.5, shark: 2.2, whale: 1.3 } as Record<Kind, number>,
     /** Кит видихає бульбашки раз на стільки секунд (у середньому). */
     whaleBubbleSec: 5,
@@ -382,6 +417,8 @@ export const CONFIG = {
     potRim: '#E88D5E',
     potLight: '#F6B48C',
     soil: '#5B3A20',
+    /** Крихти корму. */
+    crumb: '#C98A4B',
     /** Напівпрозора вода перед підводною частиною човна. */
     sharkBack: '#6F8092',
     sharkBelly: '#F1F4F7',
