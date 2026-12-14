@@ -1,6 +1,6 @@
 // Режим симуляції: випадкові транзакції для розробки й як запасний варіант.
 import { makePrettyHash, makePrettySum } from './beauty';
-import { CONFIG, KINDS, type Kind, type Source } from './config';
+import { CONFIG, KINDS, type Kind, type Source, type TxType } from './config';
 import type { Tx } from './types';
 
 const HEX = '0123456789ABCDEF';
@@ -37,14 +37,21 @@ function randomUsd(kind: Kind): number {
   return Math.exp(Math.log(lo) + Math.random() * (Math.log(hi) - Math.log(lo)));
 }
 
-function pickSource(): Source {
-  const w = CONFIG.DEMO.sources;
-  const keys = Object.keys(w) as Source[];
+function pickType(): TxType {
+  const w = CONFIG.DEMO.types;
+  const keys = Object.keys(w) as TxType[];
   let r = Math.random() * keys.reduce((a, k) => a + w[k], 0);
   for (const k of keys) {
     r -= w[k];
     if (r <= 0) return k;
   }
+  return 'other';
+}
+
+/** Платформа для демо: угоди — Helix, DeFi — Choice або Sprout, решта без платформи. */
+function sourceFor(type: TxType): Source {
+  if (type === 'spot' || type === 'deriv') return Math.random() < 0.6 ? 'helix' : 'other';
+  if (type === 'defi') return Math.random() < 0.5 ? 'choice' : 'sprout';
   return 'other';
 }
 
@@ -58,12 +65,14 @@ export function prettyTx(): Tx {
 
 export function randomTx(kind: Kind = pickKind()): Tx {
   const tokens = CONFIG.DEMO.tokens;
+  const type = pickType();
   return {
     hash: randomHash(),
     usd: Math.round(randomUsd(kind) * 100) / 100,
     token: tokens[(Math.random() * tokens.length) | 0],
     from: randomAddress(),
-    source: pickSource(),
+    type,
+    source: sourceFor(type),
     time: Date.now(),
     demo: true,
   };

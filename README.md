@@ -8,7 +8,7 @@ clay pot, fishes for "golden fish": transactions with a pretty amount or a prett
 **Site:** https://yeah-or.github.io/injarium/ · demo: https://yeah-or.github.io/injarium/?demo=1
 
 - Real Injective mainnet transactions in real time, with no backend and no wallets.
-- Hover a fish (tap it on a phone) to see the amount, platform, sender and a link to
+- Hover a fish (tap it on a phone) to see the type, amount, platform, sender and a link to
   [Injective Explorer](https://explorer.injective.network/). Clicking a fish opens its transaction.
 - Languages: English (default), Українська, 中文, Español (switcher at the top left, or `?lang=en|uk|zh|es`).
 
@@ -28,8 +28,9 @@ The network is quiet right now (only a few trades of $100+ per hour), so live th
 (`CONFIG.LIVE.usdScale = 0.01`) and fish live 4× longer (`CONFIG.LIVE.lifeScale`). **The amount in the tooltip, banner
 and log is always the real one**: only the fish is bigger. Set both values to 1 to use the thresholds from `KINDS`.
 
-Fish color is the platform: orange is Choice, green is Sprout Fun, light blue is Helix, blue-violet (the Injective logo
-color) is everything else.
+Fish color is the transaction type: pink is a spot trade, violet is a futures (derivatives) trade, light blue is a
+transfer, green is staking, orange is DeFi and other smart contracts, white is a bridge (IBC or Ethereum), grey is
+everything else. Golden fish stay gold.
 
 ## Golden fish: check it yourself
 
@@ -74,7 +75,9 @@ Server addresses come from the official `@injectivelabs/networks`.
 - **What becomes a fish:** transfers (`MsgSend`, `MsgMultiSend`), IBC and Peggy transfers, contract calls with funds
   (swaps), EVM transactions and exchange trades. Oracles, unfilled orders and votes don't.
 - **Prices:** `/api/chronos/v1/spot/market_summary_all`, refreshed every minute. A token without a price becomes plankton.
-- **Platform:** Choice is CosmWasm contracts labelled "Choice …" plus Choice EVM contracts; Sprout Fun is the launchpad
+- **Type:** taken from the transaction's messages (send, delegate, IBC transfer, contract call, EVM call); trades
+  come from the spot and derivatives trade streams.
+- **Platform** (shown in the tooltip): Choice is CosmWasm contracts labelled "Choice …" plus Choice EVM contracts; Sprout Fun is the launchpad
   EVM contracts (addresses verified on-chain); Helix is trades with the fee recipient address that helixapp.com sets
   (it is a shared exchange address, so this is an approximation).
 - **Fallback demo:** if the API is down or the stream goes silent, the site switches to the demo with a yellow "demo"
@@ -125,7 +128,7 @@ are in the folder at build time (no 404 errors); with `npm run dev` a new file i
   its proportions. A width of 2× the `size` in `KINDS` looks good (for example, 240 px for a shark).
 - **Variants:** `fish-1.png`, `fish-2.png`, `fish-3.png`… Each fish randomly gets one of them (works for any file
   name ending in a number).
-- Sprites aren't recolored to the platform color: the color only shows on placeholders.
+- Sprites aren't recolored to the type color: the color only shows on placeholders.
 
 ## Settings
 
@@ -140,7 +143,7 @@ All numbers, limits, speeds and colors are in [`src/config.ts`](src/config.ts). 
 | Fishing, banner, log | `FISHING`, `GOLDEN` |
 | Behavior: schools, predators, limits | `BEHAVIOR`, `LIMITS` |
 | Megalodon | `MEGALODON` |
-| Platform and scene colors | `SOURCES`, `colors` |
+| Fish colors by transaction type, platform names, scene colors | `TYPES`, `SOURCES`, `colors` |
 | Smoothness (automatic quality) | `QUALITY` |
 
 **URL parameters:** `?demo=1` demo · `?lang=uk` language · `?fps=1` fps counter · `?q=0…4` fixed quality ·

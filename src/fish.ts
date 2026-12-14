@@ -30,11 +30,16 @@ export function mix(a: string, b: string, k: number): string {
   return `#${c.join('')}`;
 }
 
+/** Колір за типом транзакції (старі записи без типу — «інше»). */
+export function typeLook(tx: Tx): { color: string; accent: string } {
+  return CONFIG.TYPES[tx.type] ?? CONFIG.TYPES.other;
+}
+
 function lookFor(spec: KindSpec, tx: Tx): Look {
-  const src = CONFIG.SOURCES[tx.source] ?? CONFIG.SOURCES.other;
+  const src = typeLook(tx);
   switch (spec.kind) {
     case 'shark':
-      // Акула лишається сірою, але відтінена кольором платформи.
+      // Акула лишається сірою, але відтінена кольором типу транзакції.
       return { ...spec, color: mix(spec.color, src.color, 0.3), back: mix(CONFIG.colors.sharkBack, src.color, 0.5) };
     case 'whale':
       return { ...spec, color: mix(spec.color, src.color, 0.35), back: mix(CONFIG.colors.whaleBack, src.color, 0.5) };

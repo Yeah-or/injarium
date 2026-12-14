@@ -1,9 +1,8 @@
-// Підказка над рибкою: наведіть мишку (або торкніться на телефоні) — видно суму, платформу
+// Підказка над рибкою: наведіть мишку (або торкніться на телефоні) — видно тип, суму, платформу
 // й посилання на транзакцію в Explorer. Клік по рибці відкриває посилання одразу.
 // Увесь текст — через textContent: дані з мережі не потрапляють у HTML.
-import { CONFIG } from './config';
 import type { Ocean } from './ecosystem';
-import type { Fish } from './fish';
+import { typeLook, type Fish } from './fish';
 import { onLangChange, t } from './i18n';
 import type { Geo } from './scene';
 import { onTradeTxResolved, resolveTradeTx } from './tradeTx';
@@ -61,7 +60,7 @@ export function initTooltip(canvas: HTMLCanvasElement, ocean: Ocean, geo: () => 
     head.className = 'head';
     const dot = document.createElement('span');
     dot.className = f.golden ? 'src-dot gold' : 'src-dot';
-    if (!f.golden) dot.style.background = (CONFIG.SOURCES[tx.source] ?? CONFIG.SOURCES.other).color;
+    if (!f.golden) dot.style.background = typeLook(tx).color;
     const kind = document.createElement('span');
     kind.textContent = t(f.golden ? 'kind.golden' : `kind.${f.kind}`);
     const sum = document.createElement('strong');

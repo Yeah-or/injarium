@@ -1,6 +1,7 @@
 // Банер улову, журнал уловів і кнопка «Поділитися в X».
 // Увесь текст ставимо через textContent: дані з мережі ніколи не потрапляють у HTML.
-import { CONFIG } from './config';
+import { CONFIG, type TxType } from './config';
+import { typeLook } from './fish';
 import type { Tx } from './types';
 import { LOCALES, lang, onLangChange, t } from './i18n';
 
@@ -20,9 +21,11 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Назва платформи поточною мовою. */
+/** Тип транзакції поточною мовою, а якщо відома платформа — і вона: «DeFi · Choice». */
 export function srcLabel(tx: Tx): string {
-  return tx.source in CONFIG.SOURCES && tx.source !== 'other' ? CONFIG.SOURCES[tx.source].label : t('src.other');
+  const type = t(`type.${tx.type in CONFIG.TYPES ? tx.type : 'other'}`);
+  const platform = CONFIG.SOURCES[tx.source] ?? '';
+  return platform ? `${type} · ${platform}` : type;
 }
 
 /** Підпис посилання: для угоди на біржі — блок, для транзакції — скорочений хеш. */
@@ -93,23 +96,22 @@ function beautyLine(b: NonNullable<Tx['beauty']>): HTMLElement {
 }
 
 function sourceDot(tx: Tx): HTMLElement {
-  const src = CONFIG.SOURCES[tx.source] ?? CONFIG.SOURCES.other;
   const d = el('span', 'src-dot');
-  d.style.background = src.color;
+  d.style.background = typeLook(tx).color;
   d.title = srcLabel(tx);
   return d;
 }
 
-/** Легенда: колір риби — платформа, де зроблена транзакція. */
+/** Легенда: колір риби — тип транзакції. */
 function initLegend(): void {
   const box = document.getElementById('legend');
   if (!box) return;
   box.textContent = '';
-  for (const [k, s] of Object.entries(CONFIG.SOURCES)) {
+  for (const [k, s] of Object.entries(CONFIG.TYPES) as [TxType, { color: string }][]) {
     const item = el('span', 'item');
     const d = el('span', 'src-dot');
     d.style.background = s.color;
-    item.append(d, k === 'other' ? t('src.other') : s.label);
+    item.append(d, t(`type.${k}`));
     box.append(item);
   }
   const g = el('span', 'item');

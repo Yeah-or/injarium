@@ -1,6 +1,8 @@
 // Усі числа й налаштування проєкту живуть тут.
 
 export type Source = 'choice' | 'sprout' | 'helix' | 'other';
+/** Тип транзакції — від нього залежить колір риби. */
+export type TxType = 'spot' | 'deriv' | 'transfer' | 'stake' | 'defi' | 'bridge' | 'other';
 
 export type Kind = 'plankton' | 'fry' | 'fish' | 'ray' | 'shark' | 'whale';
 
@@ -39,13 +41,24 @@ export const CONFIG = {
    * Де зроблена транзакція — від цього залежить колір риби.
    * Акули й кити зберігають свій вигляд, але спина в них відтінена кольором платформи.
    */
+  /** Назви платформ (показуються в підказці поруч із типом транзакції). */
   SOURCES: {
-    choice: { label: 'Choice', color: '#FF8A3D', accent: '#FFD3AE' },
-    sprout: { label: 'Sprout Fun', color: '#3BD97A', accent: '#C9F7DA' },
-    helix: { label: 'Helix', color: '#3DB8F5', accent: '#C6ECFF' },
-    // Колір тла логотипа Injective.
-    other: { label: 'Інші', color: '#4A3DFF', accent: '#C9C4FF' },
-  } as Record<Source, { label: string; color: string; accent: string }>,
+    choice: 'Choice',
+    sprout: 'Sprout Fun',
+    helix: 'Helix',
+    other: '',
+  } as Record<Source, string>,
+
+  /** Колір риби за типом транзакції (порядок — як у легенді). Золото лишається за золотими рибками. */
+  TYPES: {
+    spot: { color: '#FF6B9A', accent: '#FFD0E0' },
+    deriv: { color: '#9D6BFF', accent: '#DDCCFF' },
+    transfer: { color: '#36C4F4', accent: '#C6F0FF' },
+    stake: { color: '#3BD97A', accent: '#C9F7DA' },
+    defi: { color: '#FF8A3D', accent: '#FFD3AE' },
+    bridge: { color: '#F4F1EA', accent: '#FFFFFF' },
+    other: { color: '#8C95B8', accent: '#D7DCEE' },
+  } as Record<TxType, { color: string; accent: string }>,
 
   /**
    * Золота рибка — транзакція з гарною сумою (777, 5555, 1234, 10000, 12321, 4545…)
@@ -297,7 +310,7 @@ export const CONFIG = {
     /** Ці токени вважаємо за $1. */
     stables: ['USDT', 'USDC', 'USDE', 'DAI', 'USDY', 'AUSD'] as string[],
     /** Типи повідомлень, що переміщують вартість (усе інше — не риба). */
-    valueMsgs: ['bank.v1beta1.MsgSend', 'MsgMultiSend', 'MsgTransfer', 'MsgSendToEth', 'MsgExecuteContract', 'MsgExecuteContractCompat', 'MsgEthereumTx'],
+    valueMsgs: ['bank.v1beta1.MsgSend', 'MsgMultiSend', 'MsgTransfer', 'MsgSendToEth', 'MsgExecuteContract', 'MsgExecuteContractCompat', 'MsgEthereumTx', 'MsgDelegate', 'MsgUndelegate', 'MsgBeginRedelegate', 'MsgWithdrawDelegatorReward'],
     /** Мітка CosmWasm-контракту за адресою (Injective Explorer API). */
     /** Блок із транзакціями (щоб знайти транзакцію ордера, з якої вийшла угода на біржі). */
     blockInfoUrl: 'https://sentry.explorer.grpc-web.injective.network/api/explorer/v1/blocks/{block}',
@@ -323,8 +336,8 @@ export const CONFIG = {
   DEMO: {
     /** У демо гарна транзакція (золота рибка) з'являється в середньому раз на стільки секунд. */
     goldenEverySec: 40,
-    /** Частка транзакцій кожної платформи в демо. */
-    sources: { choice: 0.3, sprout: 0.2, helix: 0.3, other: 0.2 } as Record<Source, number>,
+    /** Частка транзакцій кожного типу в демо. */
+    types: { spot: 0.3, deriv: 0.25, transfer: 0.2, stake: 0.08, defi: 0.1, bridge: 0.05, other: 0.02 } as Record<TxType, number>,
     /** Середня кількість транзакцій-риб за секунду (усе, крім планктону). */
     txPerSec: 2,
     /** Середня кількість дрібних транзакцій до $100 (планктон) за секунду. */

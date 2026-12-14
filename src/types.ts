@@ -1,4 +1,4 @@
-import type { Source } from './config';
+import type { Source, TxType } from './config';
 import type { Beauty } from './beauty';
 
 /** Транзакція, яка стає рибою. */
@@ -10,7 +10,9 @@ export interface Tx {
   from: string;
   /** Час у мс (Date.now()). */
   time: number;
-  /** Де зроблена (колір риби). */
+  /** Тип транзакції (колір риби). */
+  type: TxType;
+  /** Платформа, якщо відома. */
   source: Source;
   /** Чим гарна, якщо це золота рибка. */
   beauty?: Beauty | null;

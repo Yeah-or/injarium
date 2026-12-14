@@ -9,7 +9,7 @@ import {
   IndexerGrpcSpotStreamV2,
 } from '@injectivelabs/sdk-ts';
 import { getNetworkEndpoints, Network } from '@injectivelabs/networks';
-import { CONFIG, KINDS, type Source } from './config';
+import { CONFIG, KINDS, type Source, type TxType } from './config';
 import type { Tx } from './types';
 
 const L = CONFIG.LIVE;
@@ -349,6 +349,7 @@ export class LiveStream {
       from: sub ? subaccountToInj(sub) : '—',
       time: Number(t.executedAt) || Date.now(),
       source,
+      type: spot ? 'spot' : 'deriv',
       link: /^\d+$/.test(block) ? CONFIG.EXPLORER_BLOCK_URL.replace('{block}', block) : undefined,
       what: spot ? 'what.spot' : 'what.deriv',
       sub: sub.toLowerCase(),
@@ -381,6 +382,7 @@ export class LiveStream {
     let from = '';
     let contract = '';
     let evmTo = '';
+    let kind: TxType | '' = '';
     for (const { type, v } of flat) {
       // Оракули, ордери, голосування тощо не переміщують вартість.
       if (!L.valueMsgs.some((s) => type.endsWith(s))) continue;
@@ -391,17 +393,21 @@ export class LiveStream {
         usd += r.usd;
       };
       if (type.endsWith('MsgSend')) {
+        kind ||= 'transfer';
         from ||= String(v.from_address ?? '');
         for (const c of (v.amount as AnyObj[]) ?? []) add(String(c.denom), String(c.amount));
       } else if (type.endsWith('MsgMultiSend')) {
         const ins = (v.inputs as AnyObj[]) ?? [];
+        kind ||= 'transfer';
         from ||= String(ins[0]?.address ?? '');
         for (const i of ins) for (const c of (i.coins as AnyObj[]) ?? []) add(String(c.denom), String(c.amount));
       } else if (type.endsWith('MsgTransfer')) {
+        kind ||= 'bridge';
         from ||= String(v.sender ?? '');
         const c = v.token as AnyObj | undefined;
         if (c) add(String(c.denom), String(c.amount));
       } else if (type.endsWith('MsgSendToEth')) {
+        kind ||= 'bridge';
         from ||= String(v.sender ?? '');
         const c = v.amount as AnyObj | undefined;
         if (c) add(String(c.denom), String(c.amount));
@@ -409,16 +415,28 @@ export class LiveStream {
         const funds = v.funds;
         const list: AnyObj[] = Array.isArray(funds) ? funds : [];
         if (!list.length) continue; // без коштів — не своп (або cw20, ціни якого ми не знаємо)
+        kind ||= 'defi';
         from ||= String(v.sender ?? '');
         contract ||= String(v.contract ?? '');
         for (const c of list) add(String(c.denom), String(c.amount));
       } else if (type.endsWith('MsgEthereumTx')) {
         const e = evmToValue(String(v.raw ?? ''));
         if (!e) continue;
+        kind ||= 'defi';
         evmTo ||= e.to;
         from ||= base64ToHex(String(v.from ?? ''));
         if (e.wei !== '0') add('inj', e.wei);
         else token ||= 'EVM';
+      } else if (type.endsWith('MsgDelegate') || type.endsWith('MsgUndelegate') || type.endsWith('MsgBeginRedelegate')) {
+        kind ||= 'stake';
+        from ||= String(v.delegator_address ?? '');
+        const c = v.amount as AnyObj | undefined;
+        if (c) add(String(c.denom), String(c.amount));
+      } else if (type.endsWith('MsgWithdrawDelegatorReward')) {
+        // Забрати нагороду: суми в повідомленні немає — це дрібний планктон.
+        kind ||= 'stake';
+        from ||= String(v.delegator_address ?? '');
+        token ||= 'INJ';
       }
     }
     if (!token) return;
@@ -429,6 +447,7 @@ export class LiveStream {
       from: shortAddr(from),
       time: Date.now(),
       source: 'other',
+      type: kind || 'other',
     };
     if (evmTo) {
       tx.source = sourceOfEvm(evmTo);
