@@ -547,6 +547,13 @@ function bentPath(ctx: CanvasRenderingContext2D, L: number, bend: (x: number) =>
   };
 }
 
+/** Координати в системі хвоста: поворот навколо кореня хвоста (x0 у частках довжини), що слідує за хвилею. */
+function tailFrame(L: number, x0: number, y0: number, ang: number) {
+  const c = Math.cos(ang);
+  const s = Math.sin(ang);
+  return (x: number, y: number): [number, number] => [(x0 + c * x - s * y) * L, (y0 + s * x + c * y) * L];
+}
+
 function drawFishBody(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, a: Anim): void {
   const h = 0.31; // половина висоти тіла в частках довжини
   // Риба махає хвостом убік, тому збоку видно лише легку хвилю, а хвіст звужується й розширюється.
@@ -739,26 +746,10 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
     ctx.fill();
   };
 
-  // Хвостовий плавець: верхня лопать більша (як у справжніх акул).
-  const tx = -0.36;
-  ctx.save();
-  ctx.translate(tx * L, bend(tx) * L);
-  ctx.rotate(waveSlope(tx, a, amp, 2.4) * 1.5 + Math.sin(a.beat - 1.5) * 0.07 * a.effort);
-  ctx.beginPath();
-  ctx.moveTo(L * 0.04, -L * 0.035);
-  ctx.quadraticCurveTo(-L * 0.08, -L * 0.1, -L * 0.24, -L * 0.27);
-  ctx.quadraticCurveTo(-L * 0.17, -L * 0.1, -L * 0.115, -L * 0.005);
-  ctx.quadraticCurveTo(-L * 0.17, L * 0.06, -L * 0.17, L * 0.15);
-  ctx.quadraticCurveTo(-L * 0.06, L * 0.07, L * 0.04, L * 0.03);
-  ctx.closePath();
-  fill(spec.color);
-  ctx.save();
-  ctx.clip();
-  ctx.fillStyle = (spec as Look).back ?? C.sharkBack;
-  ctx.fillRect(-L * 0.3, -L * 0.3, L * 0.4, L * 0.22);
-  ctx.restore();
-  stroke(ctx, L, scale);
-  ctx.restore();
+  // Хвіст — одне ціле з тілом: корінь іде за хвилею, лопаті повертаються навколо нього.
+  const tx = -0.34;
+  const T = tailFrame(L, tx, bend(tx), waveSlope(tx, a, amp, 2.4) * 1.5 + Math.sin(a.beat - 1.5) * 0.07 * a.effort);
+  const pt = (x: number, y: number): [number, number] => [x * L, (y + bend(x)) * L];
 
   // Перший спинний плавець, відкинутий назад, і маленький другий.
   ctx.beginPath();
@@ -815,15 +806,25 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   stroke(ctx, L, scale);
   ctx.restore();
 
-  // Тіло: загострена морда, масивна голова, тонкий хвостовий стебел.
+  // Тіло з хвостом одним контуром: загострена морда, масивна голова, тонке стебло й серпоподібний хвіст
+  // (верхня лопать більша, як у справжніх акул).
   const jaw = Math.min(1, a.mouth) * 0.05;
   const body = () => {
     ctx.beginPath();
     P.m(0.5, 0.015);
     P.c(0.49, -0.05, 0.42, -0.12, 0.27, -0.135);
-    P.c(0.1, -0.155, -0.16, -0.12, -0.36, -0.035);
-    P.l(-0.36, 0.03);
-    P.c(-0.2, 0.08, 0.02, 0.125, 0.24, 0.115 + jaw * 0.4);
+    P.c(0.1, -0.155, -0.12, -0.12, -0.25, -0.068);
+    ctx.bezierCurveTo(...pt(-0.3, -0.048), ...T(0.015, -0.03), ...T(-0.01, -0.028));
+    // Верхня лопать.
+    ctx.bezierCurveTo(...T(-0.07, -0.06), ...T(-0.17, -0.17), ...T(-0.245, -0.27));
+    ctx.quadraticCurveTo(...T(-0.268, -0.292), ...T(-0.258, -0.25));
+    ctx.bezierCurveTo(...T(-0.205, -0.14), ...T(-0.155, -0.05), ...T(-0.125, -0.004));
+    // Нижня лопать.
+    ctx.bezierCurveTo(...T(-0.148, 0.03), ...T(-0.17, 0.08), ...T(-0.188, 0.13));
+    ctx.quadraticCurveTo(...T(-0.196, 0.155), ...T(-0.168, 0.142));
+    ctx.bezierCurveTo(...T(-0.1, 0.09), ...T(-0.04, 0.045), ...T(-0.01, 0.028));
+    ctx.bezierCurveTo(...T(0.015, 0.03), ...pt(-0.3, 0.045), ...pt(-0.24, 0.06));
+    P.c(-0.1, 0.095, 0.05, 0.125, 0.24, 0.115 + jaw * 0.4);
     P.c(0.36, 0.11 + jaw, 0.45, 0.075 + jaw, 0.5, 0.015);
     ctx.closePath();
   };
@@ -837,9 +838,12 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   ctx.beginPath();
   P.m(0.55, -0.02);
   P.q(0.3, -0.06, 0.05, -0.055);
-  P.q(-0.2, -0.04, -0.42, -0.01);
-  P.l(-0.42, -0.3);
-  P.l(0.55, -0.3);
+  P.q(-0.2, -0.04, -0.3, -0.014);
+  ctx.quadraticCurveTo(...T(0.02, -0.006), ...T(-0.02, -0.004));
+  ctx.lineTo(...T(-0.14, 0.004));
+  ctx.lineTo(...T(-0.45, 0.004));
+  ctx.lineTo(...T(-0.45, -0.45));
+  P.l(0.55, -0.45);
   ctx.closePath();
   ctx.fill();
   ctx.fillStyle = C.sharkBelly;
@@ -851,7 +855,7 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
     const x = 0.3 - i * 0.09;
     P.q(x - 0.02, 0.035 + (i % 2) * 0.012, x - 0.045, 0.055 - i * 0.004);
   }
-  P.l(-0.4, 0.2);
+  P.l(-0.26, 0.2);
   P.l(0.55, 0.2);
   ctx.closePath();
   ctx.fill();
@@ -944,29 +948,11 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
     ctx.fill();
   };
 
-  // Хвостові лопаті з вирізом посередині; повертаються за хвилею.
-  const tx = -0.4;
+  // Хвостові лопаті — одне ціле з тілом; корінь іде за хвилею, лопаті б'ють навколо нього.
+  const tx = -0.39;
   const kick = waveSlope(tx, a, amp, 2) * 2.2 + Math.sin(a.beat - 1.3) * 0.15 * a.effort;
-  ctx.save();
-  ctx.translate(tx * L, bend(tx) * L);
-  ctx.rotate(kick);
-  ctx.beginPath();
-  ctx.moveTo(L * 0.03, -L * 0.022);
-  ctx.bezierCurveTo(-L * 0.03, -L * 0.03, -L * 0.09, -L * 0.09, -L * 0.17, -L * 0.13);
-  ctx.quadraticCurveTo(-L * 0.2, -L * 0.14, -L * 0.19, -L * 0.1);
-  ctx.quadraticCurveTo(-L * 0.16, -L * 0.04, -L * 0.135, 0);
-  ctx.quadraticCurveTo(-L * 0.16, L * 0.04, -L * 0.19, L * 0.1);
-  ctx.quadraticCurveTo(-L * 0.2, L * 0.14, -L * 0.17, L * 0.13);
-  ctx.bezierCurveTo(-L * 0.09, L * 0.09, -L * 0.03, L * 0.03, L * 0.03, L * 0.022);
-  ctx.closePath();
-  fill(spec.color);
-  ctx.save();
-  ctx.clip();
-  ctx.fillStyle = (spec as Look).back ?? C.whaleBack;
-  ctx.fillRect(-L * 0.25, -L * 0.25, L * 0.3, L * 0.23);
-  ctx.restore();
-  stroke(ctx, L * 1.4, scale);
-  ctx.restore();
+  const T = tailFrame(L, tx, bend(tx), kick);
+  const pt = (x: number, y: number): [number, number] => [x * L, (y + bend(x)) * L];
 
   // Маленький спинний плавець.
   ctx.beginPath();
@@ -1012,15 +998,25 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   stroke(ctx, L * 1.4, scale);
   ctx.restore();
 
-  // Тіло: велика округла голова, що плавно звужується до хвоста. Ледь «дихає».
+  // Тіло з хвостом одним контуром: велика округла голова плавно звужується в стебло й лопаті з вирізом.
+  // Ледь «дихає».
   const breath = 1 + 0.018 * Math.sin(a.t * 1.1);
   const body = () => {
     ctx.beginPath();
     P.m(0.5, 0.01);
     P.c(0.5, -0.12 * breath, 0.4, -0.2 * breath, 0.22, -0.2 * breath);
-    P.c(0.02, -0.2 * breath, -0.2, -0.14, -0.4, -0.04);
-    P.l(-0.41, 0.025);
-    P.c(-0.22, 0.1, 0.0, 0.185 * breath, 0.2, 0.185 * breath);
+    P.c(0.02, -0.2 * breath, -0.18, -0.15, -0.31, -0.072);
+    ctx.bezierCurveTo(...pt(-0.36, -0.04), ...T(0.03, -0.024), ...T(0, -0.022));
+    // Верхня лопать.
+    ctx.bezierCurveTo(...T(-0.05, -0.03), ...T(-0.1, -0.085), ...T(-0.17, -0.13));
+    ctx.quadraticCurveTo(...T(-0.21, -0.152), ...T(-0.196, -0.106));
+    ctx.quadraticCurveTo(...T(-0.168, -0.04), ...T(-0.14, 0));
+    // Нижня лопать.
+    ctx.quadraticCurveTo(...T(-0.168, 0.04), ...T(-0.196, 0.106));
+    ctx.quadraticCurveTo(...T(-0.21, 0.152), ...T(-0.17, 0.13));
+    ctx.bezierCurveTo(...T(-0.1, 0.085), ...T(-0.05, 0.03), ...T(0, 0.022));
+    ctx.bezierCurveTo(...T(0.03, 0.024), ...pt(-0.36, 0.05), ...pt(-0.3, 0.075));
+    P.c(-0.15, 0.13, 0.0, 0.185 * breath, 0.2, 0.185 * breath);
     P.c(0.4, 0.185 * breath, 0.5, 0.11, 0.5, 0.01);
     ctx.closePath();
   };
@@ -1034,9 +1030,11 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   ctx.beginPath();
   P.m(0.55, -0.07);
   P.q(0.25, -0.1, -0.05, -0.07);
-  P.q(-0.25, -0.04, -0.45, -0.005);
-  P.l(-0.45, -0.3);
-  P.l(0.55, -0.3);
+  P.q(-0.25, -0.04, -0.34, -0.012);
+  ctx.quadraticCurveTo(...T(0.02, -0.004), ...T(-0.02, -0.002));
+  ctx.lineTo(...T(-0.4, -0.002));
+  ctx.lineTo(...T(-0.4, -0.4));
+  P.l(0.55, -0.4);
   ctx.closePath();
   ctx.fill();
   // Світле горло й живіт із борозенками.
