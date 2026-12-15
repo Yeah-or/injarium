@@ -117,6 +117,10 @@ export class Fish {
   caught = false;
   /** На далекому плані: менша, позаду серпанку, ні з ким не взаємодіє. */
   farK = 0;
+  /** Наскільки її заманили в глибину (0 — поруч, 1 — уже на далекому плані): малюємо меншою. */
+  sink = 0;
+  /** До якого масштабу зменшується, коли sink = 1. */
+  sinkTo = 1;
   /** Акулу витягають з води: висить на гачку пащею догори, як звичайна рибка. */
   landing = false;
 
@@ -477,6 +481,22 @@ export class Fish {
   }
 
   draw(ctx: CanvasRenderingContext2D, g: Geo): void {
+    if (this.sink <= 0) {
+      this.drawHere(ctx, g);
+      return;
+    }
+    // Запливає в глибину: зменшуємо навколо власного центру.
+    const k = 1 - (1 - this.sinkTo) * this.sink;
+    const y = this.y + this.bob(g);
+    ctx.save();
+    ctx.translate(this.x, y);
+    ctx.scale(k, k);
+    ctx.translate(-this.x, -y);
+    this.drawHere(ctx, g);
+    ctx.restore();
+  }
+
+  private drawHere(ctx: CanvasRenderingContext2D, g: Geo): void {
     const a = this.alpha();
     if (a <= 0) return;
     const x = this.x;

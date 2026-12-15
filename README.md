@@ -105,6 +105,10 @@ refreshed every minute):
 The chip next to the title shows the current change. In the demo the weather cycles through every state;
 `?weather=-12` pins a value for testing.
 
+Snow and rain fall from the very top of the sky. When the price moves sharply (1–3% within ~15 minutes, or more than
+8% over 24 hours) a strong wind rises: snow flies sideways, clouds race, waves grow, white wind streaks rush over the
+water and the chip shows 💨. In the demo a gust comes every 45 s; `?wind=0..1` pins it.
+
 From December 1 to January 15 the ocean is festive: the sky is covered with slowly drifting snow clouds and calm
 snow falls from under them, a thick layer of snow and a snowman on the island,
 the sprout dressed as a Christmas tree (lights, baubles, a star), Pip in a Santa hat, an ice floe drifting by now and then
@@ -116,15 +120,18 @@ and fairy lights on the seaweed. `?holiday=0` or `?holiday=1` switches it by han
   to the hook first.
 - **Pip gets stronger** with every catch (shown in the catch log). At first a shark simply pulls him into the water after
   5–10 s. After 2 small fish he holds on longer: the shark drags Pip and his pot across the water, he falls out further
-  away, and a few small fish push him back into the pot. After 4 small fish he lands the shark.
+  away, spends 2 s coming to in the water (dizzy eyes), and then small fish press tightly around him and carry him
+  back to the pot. After 4 small fish he lands the shark.
 - **Whales** can be caught only after 3 sharks. Before that a hooked whale rises under the pot and its blowhole spout
   tosses Pip, pot and all, above the sky; 1–2 s later he comes crashing back down (`FISHING.power`).
 - **Catch log** (top right) covers the last 24 hours and is kept in the browser between visits (`GOLDEN.logWindowHours`).
 - **Megalodon:** a transaction of $100k+ (no lowered thresholds). An ancient scarred monster almost as wide as the screen
   (torn fins, open wounds, rows of teeth, old hooks in its lip) glides through the far background, behind the haze: it crosses in 18 s and comes back. At most once every 90 s (`CONFIG.MEGALODON`).
 - **Anglerfish (risky permission):** when someone gives another address an unlimited right to send all of their
-  tokens (an authz `GenericAuthorization` for `MsgSend`), an anglerfish with a glowing lure swims through the deep and
-  nearby fish flee. Phishing drainers use exactly this, but so do trading bots, so it means "risky", not "hacked".
+  tokens (an authz `GenericAuthorization` for `MsgSend`), an anglerfish with a glowing lure swims through the far
+  background. Its light lures small fish: they swim from the front into the deep, toward the red glow, and it eats
+  them. Now and then it rises to the front for Pip's bait; Pip reels it out, gets terrified at the sight of the
+  teeth and shoves it back into the water. Phishing drainers use exactly this, but so do trading bots, so it means "risky", not "hacked".
   Hover it to see who granted access to whom (`CONFIG.ANGLER`).
 - **Far plane:** when the ocean is nearly full, new creatures swim by further back, smaller and hazier (`CONFIG.FAR`).
 - Fry swim in schools of 3 to 14, depending on how many fish there are (`BEHAVIOR.school`).

@@ -140,6 +140,19 @@ export class LiveStream {
   status: LiveStatus = 'connecting';
   /** Зміна ціни INJ за 24 год, % (з найбільшого за обсягом ринку INJ/стейблкоїн); null — ще невідомо. */
   injChange: number | null = null;
+  /** Ціна INJ кожної хвилини (для вітру: наскільки різко рухається за останні хвилини). */
+  private injPrices: { t: number; p: number }[] = [];
+
+  /** Зміна ціни INJ за останні CONFIG.WEATHER.windWindowMin хвилин, %; null — замало даних (менше 5 хв). */
+  get injMove(): number | null {
+    const h = this.injPrices;
+    if (h.length < 2) return null;
+    const now = h[h.length - 1];
+    const from = now.t - CONFIG.WEATHER.windWindowMin * 60_000;
+    const old = h.find((x) => x.t >= from) ?? h[0];
+    if (now.t - old.t < 5 * 60_000 || !(old.p > 0)) return null;
+    return ((now.p - old.p) / old.p) * 100;
+  }
   /** Викликається один раз, коли живий потік не вдалося підняти (тоді вмикається демо). */
   onFail: (why: string) => void = () => {};
   /** Скільки транзакцій-риб прийшло (після фільтра) — для статистики. */
@@ -259,13 +272,20 @@ export class LiveStream {
     const rows = (await r.json()) as { marketId: string; price: number; volume: number; change?: number }[];
     // Для погоди: як змінилася ціна INJ за добу.
     let injVol = -1;
+    let injPrice = 0;
     for (const row of rows) {
       const m = this.markets.get(row.marketId);
       if (!m || m.baseSymbol.toUpperCase() !== 'INJ' || !L.stables.includes(m.quoteSymbol.toUpperCase())) continue;
       if (typeof row.change === 'number' && Number.isFinite(row.change) && row.volume > injVol) {
         injVol = row.volume;
         this.injChange = row.change;
+        injPrice = row.price;
       }
+    }
+    if (injPrice > 0) {
+      const now = Date.now();
+      this.injPrices.push({ t: now, p: injPrice });
+      this.injPrices = this.injPrices.filter((x) => now - x.t <= 2 * CONFIG.WEATHER.windWindowMin * 60_000);
     }
     const best = new Map<string, { usd: number; vol: number }>();
     const consider = (pass: 'stable' | 'inj') => {

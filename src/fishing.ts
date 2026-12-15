@@ -6,6 +6,7 @@
 // й сама підплисти до гачка: клюнути може будь-хто, крім планктону й китів. Золота рибка завжди
 // пливе до гачка першою. Мальків і рибок Pip витягає одразу, скат трохи пручається, а з акулою
 // починається боротьба на 5–10 секунд, після якої акула зриває волосінь і стягує Pip у воду.
+import type { Angler } from './angler';
 import { CONFIG } from './config';
 import type { Ocean } from './ecosystem';
 import type { Fish } from './fish';
@@ -28,6 +29,11 @@ type Phase =
   | 'fight'
   | 'yank'
   | 'swim'
+  | 'daze'
+  | 'abite'
+  | 'areel'
+  | 'afright'
+  | 'ashove'
   | 'climb'
   | 'rise'
   | 'launch'
@@ -59,6 +65,10 @@ export class Fisher {
   private jerk = 0;
   /** Як закінчиться боротьба: lose — стягне у воду, drift — Pip дрейфує за акулою й падає далі, win — улов. */
   private mode: 'lose' | 'drift' | 'win' = 'lose';
+  /** Риба-вудильник на гачку (з далекого плану припливла по наживку). */
+  private angler: Angler | null = null;
+  /** Вудильник уже пливе до наживки: інших рибок не кличемо. */
+  anglerComing = false;
   /** Рибки, що допомагають Pip повернутися в горщик. */
   private helpers: Fish[] = [];
   /** Сила Pip: скільки впіймано дрібних рибок, акул і китів. */
@@ -199,11 +209,15 @@ export class Fisher {
             break;
           }
           if (f.lureT > F.lureMaxSec || f.dismissed || f.eaten) this.release();
+        } else if (this.anglerComing) {
+          // З глибини пливе вудильник — Pip насторожено дивиться у воду.
+          B.mood = 'focus';
+          this.bobberDip = Math.sin(t * 5) * 0.08;
         } else {
           B.mood = 'normal';
           this.pickBiter(dt, g);
         }
-        if (!this.fish && this.pt > this.dur) this.go('retrieve', 1.4);
+        if (!this.fish && !this.anglerComing && this.pt > this.dur) this.go('retrieve', 1.4);
         break;
       }
       case 'retrieve': {
@@ -440,14 +454,107 @@ export class Fisher {
           fx.splash(this.pipPos.x, surfaceY(g, this.pipPos.x, t), s, 1.4);
           fx.bubbles(this.pipPos.x, this.pipPos.y + 20 * s, 6, s);
           this.from = { ...this.pipPos };
-          if (this.mode === 'drift') this.callHelpers(g);
+          if (this.mode === 'drift') {
+            // Упав далеко: спершу ~2 с приходить до тями, поки рибки підпливають.
+            this.callHelpers(g);
+            this.go('daze', F.dazeSec);
+          } else this.go('swim', F.swimSec);
+        }
+        break;
+      }
+      case 'abite': {
+        // Вудильник схопив наживку: поплавок пірнає, вудка гнеться.
+        const a = this.angler;
+        if (!a) return this.go('idle', 1);
+        B.mood = 'focus';
+        this.line = 'taut';
+        this.bobberDip = 0.5;
+        B.rodBend = 0.45 + Math.sin(this.pt * 20) * 0.1;
+        this.hook.x += Math.sin(this.pt * 13) * 30 * s * dt;
+        a.hold = { ...this.hook };
+        if (u >= 1) {
+          this.from = { ...this.hook };
+          this.splashIn = 0;
+          this.go('areel', F.anglerReelSec);
+        }
+        break;
+      }
+      case 'areel': {
+        // Pip витягає… щось велике й темне.
+        const a = this.angler;
+        if (!a) return this.go('idle', 1);
+        const e = ease(u);
+        // Тримає на витягнутій вудці, подалі від себе.
+        const side = tip.x >= pts.pip.x ? 1 : -1;
+        const to = { x: tip.x + side * 55 * s, y: tip.y + 4 * s };
+        this.hook.x = lerp(this.from.x, to.x, e) + Math.sin(this.pt * 22) * 3 * s * (1 - u);
+        this.hook.y = lerp(this.from.y, to.y, e);
+        B.rodLift = 0.85 + Math.sin(this.pt * 26) * 0.08;
+        B.mood = 'strain';
+        this.line = 'taut';
+        a.hold = { ...this.hook };
+        if (this.hook.y < surf && !this.splashIn) {
+          fx.splash(this.hook.x, surf, s, 1.1);
+          this.splashIn = 1;
+        }
+        if (u >= 1) this.go('afright', F.anglerFrightSec);
+        break;
+      }
+      case 'afright': {
+        // Перед носом — зубата паща зі світлом. Pip до смерті лякається: труситься й відхиляється.
+        const a = this.angler;
+        if (!a) return this.go('idle', 1);
+        B.mood = 'scared';
+        B.lean = -0.28;
+        B.tilt = Math.sin(this.pt * 42) * 0.05;
+        B.rodLift = 0.9 + Math.sin(this.pt * 34) * 0.05;
+        const side = tip.x >= pts.pip.x ? 1 : -1;
+        this.hook.x = tip.x + side * 55 * s + Math.sin(this.pt * 7) * 6 * s;
+        this.hook.y = tip.y + 4 * s;
+        this.line = 'taut';
+        a.hold = { ...this.hook };
+        a.snap = 0.55 + 0.45 * Math.sin(this.pt * 9);
+        if (u >= 1) this.go('ashove', 0.5);
+        break;
+      }
+      case 'ashove': {
+        // …і з переляку щосили відштовхує її вудкою назад у воду.
+        const a = this.angler;
+        B.mood = 'scared';
+        B.lean = lerp(-0.28, 0.22, ease(Math.min(1, u * 2)));
+        B.tilt = 0;
+        B.rodLift = lerp(0.9, 0.1, ease(u));
+        const side = tip.x >= pts.pip.x ? 1 : -1;
+        if (a) {
+          this.hook = { x: tip.x + side * (55 + 40 * u) * s, y: tip.y + 4 * s - 10 * s * u };
+          a.hold = { ...this.hook };
+          if (u >= 0.4) {
+            a.throwBack(side * 380 * s, -260 * s);
+            this.angler = null;
+            this.line = 'air';
+          }
+        } else this.follow({ x: tip.x + 4 * s, y: tip.y + 30 * s }, dt, 8);
+        if (u >= 1) this.go('idle', 2.2);
+        break;
+      }
+      case 'daze': {
+        // Pip оглушений гойдається на воді, а рибки зграйкою підпливають до нього.
+        const pipH = 64 * boatScale(g);
+        const x = this.from.x + Math.sin(t * 0.9) * 4 * s;
+        this.pipPos = { x, y: surfaceY(g, x, t) - pipH * 0.2 + Math.sin(t * 2.4) * 4 * s };
+        this.pipRot = Math.sin(t * 1.6) * 0.35;
+        B.mood = 'dizzy';
+        if (this.helpers.length) this.guideHelpers(g, dt, false);
+        if (Math.random() < dt * 2) fx.bubbles(x, this.pipPos.y + pipH * 0.3, 1, s);
+        if (u >= 1) {
+          this.from = { ...this.pipPos };
           this.go('swim', F.swimSec * (this.helpers.length ? 1.5 : 1));
         }
         break;
       }
       case 'swim': {
-        // Pip бовтається у воді й підпливає до човна; після дрейфу йому допомагають рибки.
-        if (this.helpers.length) this.guideHelpers(g, 1 - u * 0.4);
+        // Pip пливе до човна; після дрейфу його несуть рибки, що щільно притулилися до нього.
+        if (this.helpers.length) this.guideHelpers(g, dt, true);
         const target = { x: pts.pip.x + this.away * 70 * boatScale(g), y: 0 };
         const x = lerp(this.from.x, target.x, ease(u));
         const pipH = 64 * boatScale(g);
@@ -473,7 +580,7 @@ export class Fisher {
         B.mood = 'happy';
         if (this.helpers.length) {
           // Рибки підштовхують Pip знизу.
-          this.guideHelpers(g, 0.6);
+          this.guideHelpers(g, dt, true);
           if (Math.random() < dt * 6) fx.bubbles(this.pipPos.x, this.pipPos.y + 30 * s, 2, s, 0.8);
         }
         if (u >= 1) {
@@ -615,14 +722,36 @@ export class Fisher {
   }
 
   /** Рибки-помічники тримаються під Pip; k — наскільки близько (1 — щільно під ним). */
-  private guideHelpers(g: Geo, k: number): void {
-    const s = g.scale;
+  /**
+   * Рибки-помічники. carry = false: підпливають до Pip. carry = true: щільно притуляються до нього знизу й з боків
+   * (ставимо їх просто на місця) і пливуть разом із ним, тягнучи до горщика.
+   */
+  private guideHelpers(g: Geo, dt: number, carry: boolean): void {
+    const pipH = 64 * boatScale(g);
     this.helpers = this.helpers.filter((h) => !h.dead && !h.dismissed && !h.eaten);
+    const n = this.helpers.length;
+    const to = this.away > 0 ? -1 : 1;
     this.helpers.forEach((h, i) => {
-      const n = this.helpers.length;
-      const dx = (i - (n - 1) / 2) * 16 * s;
-      h.lure = { x: this.pipPos.x + dx, y: this.pipPos.y + (34 + (i % 2) * 8) * s * (0.6 + k * 0.4) };
+      // Місця довкола нижньої половини Pip: дугою від боку до боку.
+      const a = Math.PI * (0.15 + 0.7 * (n > 1 ? i / (n - 1) : 0.5));
+      const slot = { x: this.pipPos.x + Math.cos(a) * pipH * 0.42, y: this.pipPos.y + pipH * 0.08 + Math.sin(a) * pipH * 0.38 };
+      h.lure = slot;
       h.lureT = 0;
+      if (!carry) return;
+      // Підтягуємо до свого місця: далеких — швидким ривком, близьких — щільно притискаємо.
+      const dx = slot.x - h.x;
+      const dy = slot.y - h.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.5) {
+        const step = Math.min(d, Math.max(d * Math.min(1, dt * 10), 320 * g.scale * dt));
+        h.x += (dx / d) * step;
+        h.y += (dy / d) * step;
+      }
+      h.y += Math.sin(this.pt * 9 + i * 2) * 0.6;
+      // Дивляться туди, куди тягнуть.
+      h.vx = to * 40 * g.scale;
+      h.vy = 0;
+      h.cruiseDir = to;
     });
   }
 
@@ -692,7 +821,24 @@ export class Fisher {
 
   /** Гачок зараз у роті в риби (тоді малюємо лише кінчик біля губи, без черв'ячка). */
   get inMouth(): boolean {
-    return !!this.fish && this.fish.hooked && !this.fish.caught;
+    return (!!this.fish && this.fish.hooked && !this.fish.caught) || !!this.angler;
+  }
+
+  /** Чи вільна наживка для вудильника: гачок у воді, ніхто інший не пливе й не клює. */
+  baitFree(): boolean {
+    return this.phase === 'wait' && !this.fish && !this.angler && this.pt < this.dur - 3;
+  }
+
+  get hookAt(): Point {
+    return this.hook;
+  }
+
+  /** Вудильник схопив наживку. */
+  takeAngler(a: Angler): void {
+    this.anglerComing = false;
+    this.angler = a;
+    fx.bubbles(this.hook.x, this.hook.y, 6, 1, 1);
+    this.go('abite', 0.6);
   }
 
   /** Боротьба: акула тягне геть від човна, смикається; вудка гнеться, човен кренить, Pip упирається. */

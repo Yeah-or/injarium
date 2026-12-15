@@ -141,6 +141,11 @@ export const CONFIG = {
     sharkFightSec: [5, 10] as [number, number],
     /** Скільки Pip плаває, перш ніж залізти назад у човен. */
     swimSec: 2.8,
+    /** Скільки секунд Pip оглушений у воді після дрейфу, поки рибки підпливають. */
+    dazeSec: 2,
+    /** Вудильник на гачку: скільки Pip його витягає й скільки лякається, перш ніж відштовхнути. */
+    anglerReelSec: 1.8,
+    anglerFrightSec: 1.6,
     /**
      * Сила Pip. Після driftAfterFish впійманих рибок він довше бореться з акулою й дрейфує за нею (потім усе ж
      * падає, і рибки допомагають йому повернутися); після sharkAfterFish — ловить акулу.
@@ -319,10 +324,27 @@ export const CONFIG = {
   LIMITS: { plankton: 350, others: 150 },
   /**
    * Риба-вудильник: ризикований дозвіл — хтось дав іншій адресі право переказувати всі свої токени
-   * (authz GenericAuthorization на MsgSend). Не більше maxAlive одночасно; рибки поруч тікають.
-   * У демо з'являється раз на demoEverySec.
+   * (authz GenericAuthorization на MsgSend). Пропливає на далекому плані (farK — масштаб), не більше maxAlive.
+   * Раз на lureEverySec світлом ваблить до preyPerLure дрібних рибок у радіусі lureRadius і ковтає тих,
+   * хто підплив ближче за biteDist. У демо з'являється раз на demoEverySec.
    */
-  ANGLER: { size: 170, speed: 26, depth: [0.5, 0.82] as [number, number], maxAlive: 3, scareEverySec: 0.7, demoEverySec: 40 },
+  ANGLER: {
+    size: 210,
+    farK: 0.68,
+    speed: 22,
+    depth: [0.45, 0.75] as [number, number],
+    maxAlive: 3,
+    lureFirstSec: 3,
+    lureEverySec: [6, 11] as [number, number],
+    lureRadius: 340,
+    preyPerLure: 2,
+    biteDist: 14,
+    /** Коли вперше й як часто вудильник випливає на передній план по наживку Pip, і як швидко пливе. */
+    baitFirstSec: [6, 14] as [number, number],
+    baitEverySec: [25, 45] as [number, number],
+    baitSpeed: 90,
+    demoEverySec: 40,
+  },
   /**
    * Далекий план: коли океан майже повний (частка crowdAt від LIMITS.others), нові мешканці пропливають
    * позаду, глибше від екрана — у scale разів менші, крізь серпанок haze. Не більше max одночасно.
@@ -366,6 +388,19 @@ export const CONFIG = {
     holidayFrom: 1,
     holidayTo: 15,
     holidaySnow: 0.3,
+    /**
+     * Сильний вітер, коли ціна INJ різко рухається: за останні windWindowMin хвилин змінилася на windMoveAt%
+     * (на windMoveMax% — буревій) або за добу більш ніж на windDayAt% (windDayMax% — буревій).
+     */
+    windWindowMin: 15,
+    windMoveAt: 1,
+    windMoveMax: 3,
+    windDayAt: 8,
+    windDayMax: 15,
+    gustEaseSec: 3,
+    /** Демо: пориви вітру раз на demoGustEverySec приблизно на demoGustSec. */
+    demoGustEverySec: 45,
+    demoGustSec: 12,
   },
 
   SCALE: { refWidth: 1700, refHeight: 1100, min: 0.4, max: 1.2 },

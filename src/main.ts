@@ -207,7 +207,7 @@ function renderWeather(): void {
   const sky = weather.sky;
   const icon = sky === 'precip' && weather.snow ? '🌨️' : WX_ICON[sky];
   const pct = `${c > 0 ? '+' : c < 0 ? '−' : ''}${Math.abs(c).toFixed(1)}%`;
-  const text = `${icon} ${tr('wx.label', { pct })}`;
+  const text = `${icon}${weather.windy ? '💨' : ''} ${tr('wx.label', { pct })}`;
   if (text === wxShown && !wxBadge.hidden) return;
   wxShown = text;
   wxBadge.hidden = false;
@@ -321,9 +321,12 @@ function tick(dt: number): void {
   fisher.update(dt, g, pts, t);
   ocean.update(dt, g);
   mega.update(dt);
-  anglers.update(dt, g, ocean);
-  const lv = (window as unknown as { live?: { injChange: number | null } }).live;
-  if (lv) weather.setChange(lv.injChange);
+  anglers.update(dt, g, ocean, fisher);
+  const lv = (window as unknown as { live?: { injChange: number | null; injMove: number | null } }).live;
+  if (lv) {
+    weather.setChange(lv.injChange);
+    weather.setMove(lv.injMove);
+  }
   weather.update(dt);
   renderWeather();
   fx.surface = g.waterTop;
@@ -333,10 +336,10 @@ function tick(dt: number): void {
   drawLand(ctx, g, t);
   drawWater(ctx, g, t, () => {
     mega.draw(ctx, g, t);
+    anglers.draw(ctx, g, 'far');
     ocean.drawFar(ctx, g);
   });
   ocean.drawCrumbs(ctx, g);
-  anglers.draw(ctx, g, t);
 
   // Великі позаду, дрібні попереду; золоті й ті, що на гачку, — поверх усіх.
   const buckets = ocean.buckets;
@@ -352,6 +355,8 @@ function tick(dt: number): void {
 
   pts = drawBoat(ctx, g, t, fisher.boat);
   drawLineAndHook(ctx, g, pts.tip, fisher.hook, t, fisher.line, fisher.bobberDip, fisher.inMouth);
+  // Вудильник, що виплив на передній план (по наживку чи на гачку).
+  anglers.draw(ctx, g, 'near');
   // Риба, що летить у човен, і Pip поза човном — поверх човна.
   for (const f of front) if (f.caught) f.draw(ctx, g);
   if (fisher.boat.pipOut) drawPipFree(ctx, g, fisher.pipPos, fisher.pipRot, fisher.boat.mood, t, fisher.phase === 'swim');

@@ -139,6 +139,41 @@ export function drawSky(ctx: CanvasRenderingContext2D, g: Geo, t: number): void 
   }
 }
 
+/** Смуги сильного вітру: білі завитки мчать над водою й у небі, коли ціна INJ різко рухається. */
+function drawWindStreaks(ctx: CanvasRenderingContext2D, g: Geo, t: number, k: number): void {
+  const s = g.scale;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = Math.max(1.2, 2 * s);
+  const n = Math.round(14 * k);
+  for (let i = 0; i < n; i++) {
+    const sp = (420 + hash(i, 3) * 380) * s;
+    const len = (90 + hash(i, 5) * 140) * s;
+    const span = g.w + len * 2;
+    const x = ((t * sp + hash(i, 7) * span) % span) - len;
+    const y = g.waterTop * (0.08 + hash(i, 11) * 0.95);
+    const life = ((t * sp + hash(i, 7) * span) % span) / span;
+    ctx.globalAlpha = k * 0.55 * Math.sin(life * Math.PI);
+    ctx.beginPath();
+    const curl = hash(i, 13) > 0.6;
+    for (let j = 0; j <= 12; j++) {
+      const u = j / 12;
+      const px = x + u * len;
+      const py = y + Math.sin(u * 6 + t * 3 + i) * 3 * s;
+      if (j === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    if (curl) {
+      // Завиток на кінці.
+      const ex = x + len;
+      ctx.arc(ex, y - 8 * s, 8 * s, Math.PI / 2, -Math.PI, true);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** Нижній край суцільної хмарності (на свята чи в негоду); null — небо з окремими хмарками. */
 function deckBottom(g: Geo): number | null {
   if (!wx) return null;
@@ -232,11 +267,12 @@ export function drawPrecip(ctx: CanvasRenderingContext2D, g: Geo, t: number): vo
   const s = g.scale;
   const n = Math.round(flakes.length * wx.precip);
   const bottom = g.waterTop + 4 * s;
-  // Сніг і дощ беруться з-під хмар: від нижнього краю хмарності до води.
-  const deck = deckBottom(g);
-  const from = deck !== null ? deck - g.waterTop * 0.06 : -20;
+  // Сніг і дощ падають з самого верху неба (крізь хмари) до води — видно одразу, що йде сніг.
+  const from = -10 * s;
   const range = bottom - from;
   const wind = wx.wind;
+  // Порив вітру: сніжинки й краплі ще й летять убік.
+  const drift = wx.gust * 140 * s;
   if (n > 0) {
     if (wx.snow) {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
@@ -246,9 +282,9 @@ export function drawPrecip(ctx: CanvasRenderingContext2D, g: Geo, t: number): vo
         const fall = (18 + 40 * wx.gloom) * f.v * s;
         const d = (((f.y * range + t * fall) % range) + range) % range;
         const y = from + d;
-        const x = ((((f.x * g.w + d * wind * 0.6 + Math.sin(t * 0.8 + f.p) * 10 * s) % g.w) + g.w) % g.w);
-        // Щойно з хмари — проявляється, біля води — тане.
-        ctx.globalAlpha = Math.min(1, d / (range * 0.12), (range - d) / (range * 0.08));
+        const x = ((((f.x * g.w + d * wind * 0.6 + t * drift * f.v + Math.sin(t * 0.8 + f.p) * 10 * s) % g.w) + g.w) % g.w);
+        // Біля самого краю неба проявляється, біля води — тане.
+        ctx.globalAlpha = Math.min(1, d / (range * 0.03), (range - d) / (range * 0.08));
         ctx.beginPath();
         ctx.arc(x, y, f.r * s + 0.4, 0, Math.PI * 2);
         ctx.fill();
@@ -262,7 +298,7 @@ export function drawPrecip(ctx: CanvasRenderingContext2D, g: Geo, t: number): vo
         const f = flakes[i];
         const fall = 420 * f.v * s;
         const y = from + ((((f.y * range + t * fall) % range) + range) % range);
-        const x = ((((f.x * g.w + y * wind) % g.w) + g.w) % g.w);
+        const x = ((((f.x * g.w + y * wind + t * drift) % g.w) + g.w) % g.w);
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(x - wind * 8 * s, y - 12 * s);
@@ -270,6 +306,7 @@ export function drawPrecip(ctx: CanvasRenderingContext2D, g: Geo, t: number): vo
       }
     }
   }
+  if (wx.gust > 0.05) drawWindStreaks(ctx, g, t, wx.gust);
   if (wx.flash > 0) {
     // Блискавка: ламана лінія з хмари донизу й спалах усього неба.
     ctx.fillStyle = `rgba(255, 255, 255, ${wx.flash * 0.35})`;
@@ -1141,7 +1178,7 @@ function pipBodyPath(ctx: CanvasRenderingContext2D, w: number, h: number): void 
   ctx.closePath();
 }
 
-export type PipMood = 'normal' | 'focus' | 'happy' | 'strain' | 'dizzy';
+export type PipMood = 'normal' | 'focus' | 'happy' | 'strain' | 'dizzy' | 'scared';
 
 /** Малює Pip у локальних координатах: центр тіла в (0,0), висота тіла h. */
 export function drawPip(
@@ -1410,6 +1447,48 @@ function drawPipBody(
       }
       ctx.stroke();
     }
+  } else if (mood === 'scared') {
+    // Наляканий: широко розплющені білі очі з крихітними зіницями, що тремтять, і краплі поту.
+    const jit = Math.sin(t * 47) * w * 0.008;
+    for (const dx of [-0.17, 0.17]) {
+      const ex = w * dx;
+      const ey = -h * 0.05;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, w * 0.12, h * 0.135, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = Math.max(1.4, w * 0.035);
+      ctx.stroke();
+      ctx.fillStyle = '#111';
+      ctx.beginPath();
+      ctx.arc(ex + jit, ey + h * 0.01, w * 0.03, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Брови вгору.
+    ctx.lineWidth = Math.max(1.4, w * 0.035);
+    ctx.lineCap = 'round';
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(w * 0.1 * sgn, -h * 0.25);
+      ctx.lineTo(w * 0.27 * sgn, -h * 0.3);
+      ctx.stroke();
+    }
+    for (const [sx0, ph] of [[0.44, 0], [-0.46, 0.5]] as const) {
+      const dy = (t * 2 + ph) % 1;
+      ctx.globalAlpha = 1 - dy;
+      ctx.fillStyle = '#BFE9FF';
+      const sx = w * sx0;
+      const sy = -h * 0.3 + dy * h * 0.3;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - h * 0.07);
+      ctx.quadraticCurveTo(sx + w * 0.06, sy + h * 0.01, sx, sy + h * 0.03);
+      ctx.quadraticCurveTo(sx - w * 0.06, sy + h * 0.01, sx, sy - h * 0.07);
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, w * 0.02);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
   } else if (mood === 'happy') {
     // Радісний Pip жмуриться дужками ^^.
     ctx.strokeStyle = '#111';
@@ -1491,6 +1570,11 @@ function drawPipBody(
   }
   const mouth = () => {
     ctx.beginPath();
+    if (mood === 'scared') {
+      // Рот широко роззявлений від жаху.
+      ctx.ellipse(0, h * 0.19, w * 0.075, h * 0.085, 0, 0, Math.PI * 2);
+      return;
+    }
     if (mood === 'focus' || mood === 'dizzy') {
       ctx.ellipse(0, h * 0.165, w * 0.045, h * 0.045, 0, 0, Math.PI * 2);
       return;
