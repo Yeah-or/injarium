@@ -261,36 +261,168 @@ function drawLeaf(ctx: CanvasRenderingContext2D, x: number, y: number, len: numb
 
 // ---------- Вода ----------
 
+/** Пилинки в товщі води («морський сніг»): частки ширини/висоти, розмір, швидкість, фаза. */
+const motes = Array.from({ length: 70 }, () => ({
+  x: Math.random(),
+  y: Math.random(),
+  r: 0.6 + Math.random() * 1.4,
+  v: 0.004 + Math.random() * 0.01,
+  p: Math.random() * Math.PI * 2,
+}));
+/** Промені світла з поверхні: позиція (частка ширини), ширина, фаза мерехтіння. */
+const rays = Array.from({ length: 6 }, (_, i) => ({
+  x: (i + 0.2 + Math.random() * 0.6) / 6,
+  w: 0.05 + Math.random() * 0.06,
+  p: Math.random() * Math.PI * 2,
+}));
+/** Водорості на дні: позиція (частка ширини), висота, кількість стебел, відтінок. */
+const weeds = Array.from({ length: 9 }, (_, i) => ({
+  x: (i + 0.15 + Math.random() * 0.7) / 9,
+  h: 0.55 + Math.random() * 0.6,
+  n: 2 + ((Math.random() * 2) | 0),
+  dark: Math.random() < 0.5,
+}));
+
+let waterGrad: { key: string; fill: CanvasGradient; sand: CanvasGradient } | null = null;
+
+/** Плавна хвиляста межа: однакова формула для всіх x, без зламів. */
+function bandY(g: Geo, base: number, x: number, t: number, i: number): number {
+  const s = g.scale;
+  return base + Math.sin(x * 0.0045 + t * 0.35 + i * 1.7) * 7 * s + Math.sin(x * 0.011 - t * 0.22 + i) * 3 * s;
+}
+
 export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number): void {
   const layers = C.water;
-  const step = Math.max(12, g.w / 80);
-  for (let i = 0; i < layers.length; i++) {
-    const frac = i / layers.length;
+  const s = g.scale;
+  const step = Math.max(8, g.w / 120);
+  const x0 = -step;
+  const x1 = g.w + step;
+  const sandTop = g.h - Math.max(14, g.waterH * 0.045);
+
+  // Основа: м'який градієнт від світлої поверхні до темної глибини.
+  const key = `${g.w}x${g.h}x${g.waterTop}`;
+  if (!waterGrad || waterGrad.key !== key) {
+    const fill = ctx.createLinearGradient(0, g.waterTop, 0, g.h);
+    layers.forEach((c, i) => fill.addColorStop(i / (layers.length - 1), c));
+    const sand = ctx.createLinearGradient(0, sandTop - 10 * s, 0, g.h);
+    sand.addColorStop(0, '#3C6E8C');
+    sand.addColorStop(0.35, '#4F7F8E');
+    sand.addColorStop(1, '#35596E');
+    waterGrad = { key, fill, sand };
+  }
+  ctx.beginPath();
+  ctx.moveTo(x0, surfaceY(g, x0, t));
+  for (let x = x0 + step; x <= x1; x += step) ctx.lineTo(x, surfaceY(g, x, t));
+  ctx.lineTo(x1, g.h);
+  ctx.lineTo(x0, g.h);
+  ctx.closePath();
+  ctx.fillStyle = waterGrad.fill;
+  ctx.fill();
+
+  // Легкі хвилясті шари глибини: напівпрозорі, з розмитим верхнім краєм — без різких сходинок.
+  for (let i = 1; i < layers.length; i++) {
+    const base = g.waterTop + (g.waterH * i) / layers.length;
+    const soft = 26 * s;
     ctx.beginPath();
-    if (i === 0) {
-      ctx.moveTo(0, surfaceY(g, 0, t));
-      for (let x = step; x <= g.w + step; x += step) ctx.lineTo(x, surfaceY(g, x, t));
-    } else {
-      const base = g.waterTop + g.waterH * frac;
-      const amp = 5 * g.scale;
-      ctx.moveTo(0, base + Math.sin(t * 0.5 + i) * amp);
-      for (let x = step; x <= g.w + step; x += step) {
-        ctx.lineTo(x, base + Math.sin(x * 0.006 + t * 0.5 + i * 1.7) * amp);
-      }
-    }
-    ctx.lineTo(g.w + step, g.h);
-    ctx.lineTo(0, g.h);
+    ctx.moveTo(x0, bandY(g, base, x0, t, i));
+    for (let x = x0 + step; x <= x1; x += step) ctx.lineTo(x, bandY(g, base, x, t, i));
+    ctx.lineTo(x1, g.h);
+    ctx.lineTo(x0, g.h);
     ctx.closePath();
-    ctx.fillStyle = layers[i];
+    const gr = ctx.createLinearGradient(0, base - 10 * s, 0, base + soft);
+    gr.addColorStop(0, 'rgba(8, 30, 70, 0)');
+    gr.addColorStop(1, 'rgba(8, 30, 70, 0.07)');
+    ctx.fillStyle = gr;
     ctx.fill();
   }
 
+  // Промені світла, що гойдаються від поверхні вглиб.
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const rayLen = g.waterH * 0.75;
+  for (const r of rays) {
+    const a = 0.05 + 0.035 * Math.sin(t * 0.4 + r.p);
+    if (a <= 0.01) continue;
+    const cx = r.x * g.w + Math.sin(t * 0.15 + r.p) * 20 * s;
+    const hw = r.w * g.w * 0.5;
+    const lean = rayLen * 0.28;
+    const gr = ctx.createLinearGradient(0, g.waterTop, 0, g.waterTop + rayLen);
+    gr.addColorStop(0, `rgba(190, 235, 255, ${a})`);
+    gr.addColorStop(1, 'rgba(190, 235, 255, 0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.moveTo(cx - hw * 0.6, g.waterTop);
+    ctx.lineTo(cx + hw * 0.6, g.waterTop);
+    ctx.lineTo(cx + hw * 1.6 + lean, g.waterTop + rayLen);
+    ctx.lineTo(cx - hw * 1.6 + lean, g.waterTop + rayLen);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Відблиски біля поверхні: тонкі хвилясті риски, що мерехтять.
+  ctx.strokeStyle = 'rgba(210, 242, 255, 0.22)';
+  ctx.lineWidth = Math.max(1, 1.4 * s);
+  ctx.lineCap = 'round';
+  const glints = Math.round(g.w / 70);
+  for (let i = 0; i < glints; i++) {
+    const ph = i * 2.39;
+    const k = Math.sin(t * 0.9 + ph);
+    if (k < 0.15) continue;
+    const gx = ((i * 0.618 * g.w + t * 6 * s) % (g.w + 60)) - 30;
+    const gy = g.waterTop + (10 + ((i * 37) % 60)) * s;
+    const len = (10 + ((i * 13) % 16)) * s * k;
+    ctx.beginPath();
+    ctx.moveTo(gx - len, gy);
+    ctx.quadraticCurveTo(gx, gy - 2.5 * s, gx + len, gy);
+    ctx.stroke();
+  }
+
+  // Дно: піщаний пагорбок і водорості, що гойдаються.
+  ctx.beginPath();
+  ctx.moveTo(x0, g.h);
+  for (let x = x0; x <= x1; x += step) ctx.lineTo(x, sandTop + Math.sin(x * 0.006 + 1.3) * 6 * s + Math.sin(x * 0.017) * 2.5 * s);
+  ctx.lineTo(x1, g.h);
+  ctx.closePath();
+  ctx.fillStyle = waterGrad.sand;
+  ctx.fill();
+  ctx.lineCap = 'round';
+  for (const w of weeds) {
+    const bx = w.x * g.w;
+    const by = sandTop + Math.sin(bx * 0.006 + 1.3) * 6 * s + 4 * s;
+    for (let j = 0; j < w.n; j++) {
+      const hh = w.h * (1 - j * 0.22) * 46 * s;
+      const ox = (j - (w.n - 1) / 2) * 6 * s;
+      const sw = Math.sin(t * 0.9 + w.x * 9 + j) * 7 * s;
+      ctx.beginPath();
+      ctx.moveTo(bx + ox, by);
+      ctx.bezierCurveTo(bx + ox + sw * 0.4 - 5 * s, by - hh * 0.35, bx + ox + sw * 0.8 + 5 * s, by - hh * 0.7, bx + ox + sw, by - hh);
+      ctx.strokeStyle = w.dark ? 'rgba(24, 92, 84, 0.75)' : 'rgba(40, 128, 104, 0.7)';
+      ctx.lineWidth = Math.max(2, 3.4 * s);
+      ctx.stroke();
+    }
+  }
+
+  // Пилинки, що повільно спливають і хитаються.
+  ctx.fillStyle = 'rgba(220, 245, 255, 0.35)';
+  for (const m of motes) {
+    const y = g.waterTop + 12 * s + (((m.y - t * m.v) % 1) + 1) % 1 * (g.waterH - 24 * s);
+    const x = m.x * g.w + Math.sin(t * 0.5 + m.p) * 8 * s;
+    const tw = 0.5 + 0.5 * Math.sin(t * 1.3 + m.p);
+    ctx.globalAlpha = 0.4 + 0.6 * tw;
+    ctx.beginPath();
+    ctx.arc(x, y, m.r * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
   // Світла лінія поверхні.
   ctx.beginPath();
-  ctx.moveTo(0, surfaceY(g, 0, t));
-  for (let x = step; x <= g.w + step; x += step) ctx.lineTo(x, surfaceY(g, x, t));
+  ctx.moveTo(x0, surfaceY(g, x0, t));
+  for (let x = x0 + step; x <= x1; x += step) ctx.lineTo(x, surfaceY(g, x, t));
   ctx.strokeStyle = C.surface;
   ctx.lineWidth = Math.max(2, 3 * g.scale);
+  ctx.lineJoin = 'round';
   ctx.stroke();
 }
 
@@ -346,7 +478,7 @@ export function drawPip(
       ctx.rotate(k * 0.5);
       ctx.beginPath();
       ctx.ellipse(sgn * w * 0.03, h * 0.1, w * 0.12, h * 0.1, sgn * 0.25, 0, Math.PI * 2);
-      ctx.fillStyle = C.pipShade;
+      ctx.fillStyle = C.pip;
       ctx.fill();
       outline(ctx, scale, 1.05);
       ctx.restore();
@@ -384,11 +516,6 @@ export function drawPip(
   ctx.save();
   pipBodyPath(ctx, w, h);
   ctx.clip();
-  // Темніший низ.
-  ctx.fillStyle = C.pipShade;
-  ctx.beginPath();
-  ctx.ellipse(0, h * 0.66, w * 0.62, h * 0.32, 0, 0, Math.PI * 2);
-  ctx.fill();
   // Світлий кант зліва.
   ctx.save();
   ctx.translate(w * 0.045, h * 0.01);
