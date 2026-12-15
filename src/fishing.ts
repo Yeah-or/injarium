@@ -108,10 +108,8 @@ export class Fisher {
     this.updateQueue(g, t);
 
     const f = this.fish;
-    const hangAt = (fish: Fish) => {
-      fish.x = this.hook.x;
-      fish.y = this.hook.y + fish.displaySize(g) * 0.42;
-    };
+    // Риба висить на гачку: гачок у роті, волосінь іде просто в рот.
+    const hangAt = (fish: Fish) => fish.hangFrom(this.hook.x, this.hook.y, g);
 
     switch (this.phase) {
       case 'idle': {
@@ -455,10 +453,16 @@ export class Fisher {
     this.go('reel', CONFIG.GOLDEN.reelSec);
   }
 
-  /** Акула на гачку: гачок у неї в пащі. */
+  /** Акула на гачку: гачок у куточку пащі. */
   private holdShark(f: Fish, g: Geo): void {
-    this.hook.x = f.mouthX(g);
-    this.hook.y = f.y + f.size(g) * 0.04;
+    const p = f.pointAt(0.43, 0.058, g);
+    this.hook.x = p.x;
+    this.hook.y = p.y;
+  }
+
+  /** Гачок зараз у роті в риби (тоді малюємо лише кінчик біля губи, без черв'ячка). */
+  get inMouth(): boolean {
+    return !!this.fish && this.fish.hooked && !this.fish.caught;
   }
 
   /** Боротьба: акула тягне геть від човна, смикається; вудка гнеться, човен кренить, Pip упирається. */

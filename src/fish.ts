@@ -15,7 +15,11 @@ export const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const B = CONFIG.BEHAVIOR;
 
 /** Вигляд конкретної риби: кольори її виду, перефарбовані під платформу транзакції. */
-export type Look = KindSpec & { back?: string; belly?: string };
+/** Вигляд риби: колір тіла й (для акули й кита) окремі кольори спини, черева, плавців і зябер. */
+export type Look = KindSpec & { back?: string; belly?: string; fin?: string; groove?: string; gill?: string };
+
+/** Золоте вбрання для акули й кита: усе тіло в золоті, спина темніша, черево світліше. */
+const GOLD_PARTS = { back: '#E0A21E', belly: '#FFF3C4', fin: '#FFE58A', groove: '#E8B84A', gill: '#B9831A' };
 
 function hexRgb(h: string): [number, number, number] {
   const n = parseInt(h.slice(1), 16);
@@ -200,6 +204,31 @@ export class Fish {
     return this.spec.speed * this.speedK * g.scale * (1 + this.burst * B.burst[this.kind].boost);
   }
 
+  /** Кут, під яким риба висить на гачку: ротом догори й борсається. */
+  hangAngle(): number {
+    return -Math.PI / 2 + Math.sin(this.age * 18) * 0.35;
+  }
+
+  /** Повісити рибу на гачок так, щоб її рот був точно в точці (x, y). */
+  hangFrom(x: number, y: number, g: Geo): void {
+    const L = this.golden ? this.displaySize(g) : this.size(g);
+    // Рот у системі риби (частки довжини): біля кінчика носа.
+    const [mx, my] = this.kind === 'ray' && !this.golden ? [0.4, 0.03] : [0.47, 0.045];
+    const a = this.hangAngle();
+    this.x = x - (mx * Math.cos(a) - my * Math.sin(a)) * L;
+    this.y = y - (mx * Math.sin(a) + my * Math.cos(a)) * L;
+  }
+
+  /** Точка в системі риби (частки довжини) на екрані — з урахуванням розвороту й нахилу. */
+  pointAt(lx: number, ly: number, g: Geo): { x: number; y: number } {
+    const L = this.size(g);
+    const fs = this.faceScale();
+    const p = this.pitch * Math.min(1, Math.abs(fs) / 0.6);
+    const x = Math.cos(p) * lx - Math.sin(p) * ly;
+    const y = Math.sin(p) * lx + Math.cos(p) * ly;
+    return { x: this.x + fs * x * L, y: this.y + this.bob(g) + y * L };
+  }
+
   /** Плавно прибрати рибу (fade out) замість миттєвого зникнення. */
   dismiss(fadeSec: number = CONFIG.FADE_SEC): void {
     this.dismissed = true;
@@ -229,6 +258,7 @@ export class Fish {
 
   /** Зсув по вертикалі для «живого» погойдування під час малювання. */
   bob(g: Geo): number {
+    if (this.hooked) return 0;
     const amp = B.motion[this.kind].bob * (this.state === 'wander' ? 1 : 0.4);
     return Math.sin(this.age * 1.1 + this.phase) * amp * g.scale;
   }
@@ -392,7 +422,7 @@ export class Fish {
     // Золотий планктон і мальків малюємо рибкою, щоб Pip було що ловити.
     const asKind = this.rank < 2 ? KINDS[2] : this.spec;
     const size = this.displaySize(g) * (this.caught ? Math.max(0.3, a) : 1);
-    const spec: KindSpec = { ...asKind, color: G.color, accent: G.accent };
+    const spec: Look = { ...asKind, color: G.color, accent: G.accent, ...GOLD_PARTS };
 
     ctx.save();
     ctx.globalAlpha = a;
@@ -426,7 +456,7 @@ export class Fish {
     ctx.translate(x, y);
     if (this.hooked) {
       // Висить на гачку ротом догори й борсається.
-      ctx.rotate(-Math.PI / 2 + Math.sin(this.age * 18) * 0.35);
+      ctx.rotate(this.hangAngle());
     } else {
       ctx.scale(this.faceScale(), 1);
       ctx.rotate(this.pitch);
@@ -478,7 +508,7 @@ export class Fish {
     ctx.translate(x, y);
     if (this.hooked && this.kind !== 'shark') {
       // На гачку риба висить ротом догори й борсається.
-      ctx.rotate(-Math.PI / 2 + Math.sin(this.age * 18) * 0.35);
+      ctx.rotate(this.hangAngle());
     } else ctx.scale(this.faceScale(), 1);
     // Легкий нахил у бік руху по вертикалі; після укусу хижак трусить головою.
     // Після дзеркалення додатний кут так само опускає ніс донизу.
@@ -889,7 +919,7 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   P.l(0.55, -0.45);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = C.sharkBelly;
+  ctx.fillStyle = (spec as Look).belly ?? C.sharkBelly;
   ctx.beginPath();
   P.m(0.52, 0.035);
   P.q(0.42, 0.03, 0.34, 0.05);
@@ -938,7 +968,7 @@ function drawShark(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
 
   // Зяброві щілини: п'ять дуг, ледь «дихають».
   const gill = 0.005 * Math.sin(a.t * 3);
-  ctx.strokeStyle = C.sharkGill;
+  ctx.strokeStyle = (spec as Look).gill ?? C.sharkGill;
   ctx.lineWidth = Math.max(1, L * 0.009);
   ctx.lineCap = 'round';
   for (let i = 0; i < 5; i++) {
@@ -1051,7 +1081,7 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   ctx.save();
   fin();
   ctx.clip();
-  ctx.fillStyle = C.whaleFin;
+  ctx.fillStyle = (spec as Look).fin ?? C.whaleFin;
   ctx.beginPath();
   ctx.moveTo(L * 0.04, L * 0.0);
   ctx.quadraticCurveTo(-L * 0.12, L * 0.11, -L * 0.28, L * 0.1);
@@ -1104,7 +1134,7 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   ctx.closePath();
   ctx.fill();
   // Світле горло й живіт із борозенками.
-  ctx.fillStyle = C.whaleBelly;
+  ctx.fillStyle = (spec as Look).belly ?? C.whaleBelly;
   ctx.beginPath();
   P.m(0.52, 0.05);
   P.q(0.3, 0.085, 0.05, 0.1);
@@ -1113,7 +1143,7 @@ function drawWhale(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, sca
   P.l(0.55, 0.3);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = C.whaleGroove;
+  ctx.strokeStyle = (spec as Look).groove ?? C.whaleGroove;
   ctx.lineWidth = Math.max(1, L * 0.006);
   ctx.lineCap = 'round';
   for (let i = 0; i < 6; i++) {

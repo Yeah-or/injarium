@@ -297,7 +297,7 @@ function tick(dt: number): void {
   fx.draw(ctx);
 
   pts = drawBoat(ctx, g, t, fisher.boat);
-  drawLineAndHook(ctx, g, pts.tip, fisher.hook, t, fisher.line, fisher.bobberDip);
+  drawLineAndHook(ctx, g, pts.tip, fisher.hook, t, fisher.line, fisher.bobberDip, fisher.inMouth);
   // Риба, що летить у човен, і Pip поза човном — поверх човна.
   for (const f of front) if (f.caught) f.draw(ctx, g);
   if (fisher.boat.pipOut) drawPipFree(ctx, g, fisher.pipPos, fisher.pipRot, fisher.boat.mood, t, fisher.phase === 'swim');

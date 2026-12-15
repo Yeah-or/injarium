@@ -886,7 +886,7 @@ function drawBobber(ctx: CanvasRenderingContext2D, bx: number, by: number, s: nu
  * air — гачок у повітрі (поплавок поруч); water — поплавок на поверхні над гачком, волосінь провисає;
  * taut — натягнута прямо до риби (боротьба); none — обірвана.
  */
-export function drawLineAndHook(ctx: CanvasRenderingContext2D, g: Geo, tip: Point, hook: Point, t: number, mode: LineMode = 'water', dip = 0): void {
+export function drawLineAndHook(ctx: CanvasRenderingContext2D, g: Geo, tip: Point, hook: Point, t: number, mode: LineMode = 'water', dip = 0, inMouth = false): void {
   if (mode === 'none') return;
   const s = g.scale;
   const surf = surfaceY(g, hook.x, t);
@@ -918,13 +918,78 @@ export function drawLineAndHook(ctx: CanvasRenderingContext2D, g: Geo, tip: Poin
     if (k > 0 && k < 1) drawBobber(ctx, tip.x + (hook.x - tip.x) * k, surf + 4 * s, s);
   }
 
-  // Гачок.
+  if (inMouth) {
+    // Гачок у роті: волосінь заходить у рот, назовні видно лише гострий кінчик біля губи.
+    ctx.beginPath();
+    ctx.arc(hook.x + 2.2 * s, hook.y, 2.6 * s, Math.PI * 0.95, Math.PI * 1.9, false);
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = Math.max(2, 3 * s);
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.strokeStyle = '#D8E1E7';
+    ctx.lineWidth = Math.max(1.2, 1.7 * s);
+    ctx.stroke();
+    return;
+  }
+
+  // Гачок із вушком і жалом.
+  const hx = hook.x;
+  const hy = hook.y;
+  const hookPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(hx, hy + 10 * s);
+    ctx.arc(hx - 4.5 * s, hy + 10 * s, 4.5 * s, 0, Math.PI, false);
+    ctx.lineTo(hx - 9 * s, hy + 6 * s);
+    ctx.lineTo(hx - 7 * s, hy + 8 * s);
+  };
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  hookPath();
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = Math.max(2.4, 3.4 * s);
+  ctx.stroke();
+  hookPath();
+  ctx.strokeStyle = '#D8E1E7';
+  ctx.lineWidth = Math.max(1.4, 2 * s);
+  ctx.stroke();
+
+  // Черв'ячок, накручений на гачок: тіло обвиває вигин, кінчик звисає й звивається.
+  const wig = Math.sin(t * 5.5) * 3 * s;
+  const wig2 = Math.sin(t * 5.5 + 1.4) * 2 * s;
+  const worm = () => {
+    ctx.beginPath();
+    ctx.moveTo(hx - 7.5 * s, hy + 3 * s);
+    ctx.bezierCurveTo(hx - 2 * s, hy + 1 * s, hx + 3.5 * s, hy + 6 * s, hx - 0.5 * s, hy + 11 * s);
+    ctx.bezierCurveTo(hx - 3 * s, hy + 14 * s, hx - 7 * s, hy + 14.5 * s, hx - 4 * s, hy + 17 * s);
+    ctx.bezierCurveTo(hx - 1 * s + wig2, hy + 20 * s, hx + 3 * s + wig, hy + 21 * s, hx + 2 * s + wig * 1.6, hy + 26 * s);
+  };
+  worm();
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = 5.4 * s + 1.4;
+  ctx.stroke();
+  worm();
+  ctx.strokeStyle = '#F28AA0';
+  ctx.lineWidth = 5.4 * s;
+  ctx.stroke();
+  // Кільця на тілі й відблиск.
+  ctx.strokeStyle = 'rgba(176, 58, 92, 0.55)';
+  ctx.lineWidth = Math.max(0.8, 0.9 * s);
+  for (const [x, y] of [[-4.5, 2.6], [0.2, 4.6], [1.6, 8.2], [-3.2, 13.2], [-3, 18.5], [0.5, 21]] as const) {
+    ctx.beginPath();
+    ctx.arc(hx + x * s, hy + y * s, 2 * s, 0.3, Math.PI - 0.3);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.beginPath();
-  ctx.moveTo(hook.x, hook.y);
-  ctx.lineTo(hook.x, hook.y + 9 * s);
-  ctx.arc(hook.x - 4 * s, hook.y + 9 * s, 4 * s, 0, Math.PI, false);
-  ctx.lineTo(hook.x - 8 * s, hook.y + 6 * s);
-  ctx.strokeStyle = '#C9D3D9';
-  ctx.lineWidth = Math.max(1.5, 2 * s);
+  ctx.ellipse(hx - 3.5 * s, hy + 2.2 * s, 1.6 * s, 0.8 * s, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+  // Жало гачка проколює черв'ячка й видно поверх.
+  ctx.beginPath();
+  ctx.moveTo(hx - 9 * s, hy + 7.5 * s);
+  ctx.lineTo(hx - 9 * s, hy + 5.5 * s);
+  ctx.lineTo(hx - 7.3 * s, hy + 7.4 * s);
+  ctx.strokeStyle = '#D8E1E7';
+  ctx.lineWidth = Math.max(1.2, 1.6 * s);
   ctx.stroke();
 }
