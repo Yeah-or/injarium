@@ -324,7 +324,7 @@ export const CONFIG = {
   },
 
   /** Масштаб сцени: розміри в config задані для екрана ~1400×900. */
-  SCALE: { refWidth: 1400, refHeight: 900, min: 0.45, max: 1.4 },
+  SCALE: { refWidth: 1700, refHeight: 1100, min: 0.4, max: 1.2 },
 
   /** Живий потік Injective (Indexer API, mainnet). Адреси перевірені в мережі та в коді самих платформ. */
   LIVE: {

@@ -48,25 +48,74 @@ const clouds = Array.from({ length: 5 }, (_, i) => ({
 }));
 
 function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, scale: number): void {
-  const puff = () => {
+  // Хмара — це злиття кругленьких «пуфів» і пласкої основи. Малюємо їх одним контуром:
+  // спершу товста чорна обвідка всіх частин, потім біла заливка поверх — внутрішні лінії зникають,
+  // лишається один гладкий зовнішній контур без гачків на стиках.
+  const shape = () => {
     ctx.beginPath();
-    ctx.arc(x - r * 1.1, y + r * 0.15, r * 0.65, Math.PI * 0.5, Math.PI * 1.5);
-    ctx.arc(x - r * 0.45, y - r * 0.35, r * 0.75, Math.PI, Math.PI * 1.85);
-    ctx.arc(x + r * 0.45, y - r * 0.25, r * 0.85, Math.PI * 1.2, Math.PI * 1.95);
-    ctx.arc(x + r * 1.15, y + r * 0.2, r * 0.6, Math.PI * 1.5, Math.PI * 0.5);
-    ctx.closePath();
+    const puffs: [number, number, number][] = [
+      [-1.05, 0.12, 0.6],
+      [-0.42, -0.3, 0.74],
+      [0.4, -0.38, 0.86],
+      [1.1, 0.08, 0.62],
+    ];
+    for (const [dx, dy, rr] of puffs) {
+      ctx.moveTo(x + dx * r + rr * r, y + dy * r);
+      ctx.arc(x + dx * r, y + dy * r, rr * r, 0, Math.PI * 2);
+    }
+    ctx.roundRect(x - r * 1.65, y - r * 0.1, r * 3.35, r * 0.82, r * 0.41);
   };
-  puff();
+  const lw = Math.max(1.5, CONFIG.outline.width * scale * 0.8);
+  shape();
+  ctx.strokeStyle = CONFIG.outline.color;
+  ctx.lineWidth = lw * 2;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
   ctx.fillStyle = C.cloud;
   ctx.fill();
+  // М'яка тінь знизу, обрізана по формі хмари.
   ctx.save();
-  puff();
+  shape();
   ctx.clip();
-  ctx.fillStyle = C.cloudShade;
-  ctx.fillRect(x - r * 2, y + r * 0.25, r * 4, r);
+  const sh = ctx.createLinearGradient(0, y + r * 0.1, 0, y + r * 0.72);
+  sh.addColorStop(0, 'rgba(214, 230, 247, 0)');
+  sh.addColorStop(0.45, C.cloudShade);
+  sh.addColorStop(1, C.cloudShade);
+  ctx.fillStyle = sh;
+  ctx.fillRect(x - r * 2, y + r * 0.1, r * 4, r);
+  // Відблиск на верхньому пуфі.
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath();
+  ctx.ellipse(x + r * 0.25, y - r * 0.78, r * 0.22, r * 0.09, -0.3, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
-  puff();
-  outline(ctx, scale, 0.8);
+}
+
+/** Де сонце: частка ширини й висоти смуги неба. Від нього ж падають промені у воду. */
+const SUN = { x: 0.6, y: 0.42 };
+
+export function sunPos(g: Geo): Point {
+  return { x: g.w * SUN.x, y: g.waterTop * SUN.y };
+}
+
+function drawSun(ctx: CanvasRenderingContext2D, g: Geo, t: number): void {
+  const { x, y } = sunPos(g);
+  const r = Math.max(9, Math.min(g.waterTop * 0.2, 24 * g.scale + 4));
+  const glow = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 3.2);
+  glow.addColorStop(0, 'rgba(255, 246, 200, 0.55)');
+  glow.addColorStop(1, 'rgba(255, 246, 200, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  const body = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+  body.addColorStop(0, '#FFF6C4');
+  body.addColorStop(1, '#FFD24A');
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.arc(x, y, r * (1 + Math.sin(t * 1.2) * 0.02), 0, Math.PI * 2);
+  ctx.fill();
+  outline(ctx, g.scale, 0.8);
 }
 
 export function drawSky(ctx: CanvasRenderingContext2D, g: Geo, t: number): void {
@@ -75,6 +124,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, g: Geo, t: number): void 
   grad.addColorStop(1, C.skyHorizon);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, g.w, g.waterTop + 12);
+  drawSun(ctx, g, t);
   const r = Math.max(8, Math.min(g.waterTop * 0.16, 22 * g.scale + 6));
   for (const c of clouds) {
     const span = g.w + r * 6;
@@ -270,9 +320,9 @@ const motes = Array.from({ length: 70 }, () => ({
   p: Math.random() * Math.PI * 2,
 }));
 /** Промені світла з поверхні: позиція (частка ширини), ширина, фаза мерехтіння. */
-const rays = Array.from({ length: 6 }, (_, i) => ({
-  x: (i + 0.2 + Math.random() * 0.6) / 6,
-  w: 0.05 + Math.random() * 0.06,
+const rays = Array.from({ length: 7 }, (_, i) => ({
+  x: (i + 0.2 + Math.random() * 0.6) / 7,
+  w: 0.025 + Math.random() * 0.035,
   p: Math.random() * Math.PI * 2,
 }));
 /** Водорості на дні: позиція (частка ширини), висота, кількість стебел, відтінок. */
@@ -336,28 +386,49 @@ export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number): voi
     ctx.fill();
   }
 
-  // Промені світла, що гойдаються від поверхні вглиб.
+  // Промені сонця: віялом розходяться від сонця вглиб — кожен падає під тим кутом, під яким до нього світить сонце.
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const rayLen = g.waterH * 0.75;
+  const sun = sunPos(g);
+  const rayLen = g.waterH * 0.8;
   for (const r of rays) {
-    const a = 0.05 + 0.035 * Math.sin(t * 0.4 + r.p);
-    if (a <= 0.01) continue;
-    const cx = r.x * g.w + Math.sin(t * 0.15 + r.p) * 20 * s;
-    const hw = r.w * g.w * 0.5;
-    const lean = rayLen * 0.28;
-    const gr = ctx.createLinearGradient(0, g.waterTop, 0, g.waterTop + rayLen);
-    gr.addColorStop(0, `rgba(190, 235, 255, ${a})`);
-    gr.addColorStop(1, 'rgba(190, 235, 255, 0)');
+    const a = 0.045 + 0.03 * Math.sin(t * 0.35 + r.p);
+    if (a <= 0.012) continue;
+    // Точка входу у воду: віяло навколо сонця, повільно «дихає».
+    const ex = sun.x + (r.x - 0.5) * g.w * 0.9 + Math.sin(t * 0.12 + r.p) * 12 * s;
+    const ey = surfaceY(g, ex, t);
+    const dx = ex - sun.x;
+    const dy = ey - sun.y;
+    const len = Math.hypot(dx, dy) || 1;
+    // Під водою промінь трохи крутіше (заломлення): горизонтальна складова зменшується.
+    const ux = (dx / len) * 0.75;
+    const uy = dy / len;
+    const k = rayLen / Math.hypot(ux, uy);
+    const hx = ex + ux * k;
+    const hy = ey + uy * k;
+    const w0 = r.w * g.w * 0.25;
+    const w1 = r.w * g.w * 0.9;
+    // Перпендикуляр до променя.
+    const px = -uy / Math.hypot(ux, uy);
+    const py = ux / Math.hypot(ux, uy);
+    const gr = ctx.createLinearGradient(ex, ey, hx, hy);
+    gr.addColorStop(0, `rgba(200, 238, 255, ${a})`);
+    gr.addColorStop(0.6, `rgba(200, 238, 255, ${a * 0.35})`);
+    gr.addColorStop(1, 'rgba(200, 238, 255, 0)');
     ctx.fillStyle = gr;
-    ctx.beginPath();
-    ctx.moveTo(cx - hw * 0.6, g.waterTop);
-    ctx.lineTo(cx + hw * 0.6, g.waterTop);
-    ctx.lineTo(cx + hw * 1.6 + lean, g.waterTop + rayLen);
-    ctx.lineTo(cx - hw * 1.6 + lean, g.waterTop + rayLen);
-    ctx.closePath();
-    ctx.fill();
+    // Два шари: широкий блідий і вузький яскравіший — краї виходять м'якими.
+    for (const [kw, ka] of [[1, 0.6], [0.5, 1]] as const) {
+      ctx.globalAlpha = ka;
+      ctx.beginPath();
+      ctx.moveTo(ex - px * w0 * kw, ey - py * w0 * kw);
+      ctx.lineTo(ex + px * w0 * kw, ey + py * w0 * kw);
+      ctx.lineTo(hx + px * w1 * kw, hy + py * w1 * kw);
+      ctx.lineTo(hx - px * w1 * kw, hy - py * w1 * kw);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
+  ctx.globalAlpha = 1;
   ctx.restore();
 
   // Відблиски біля поверхні: тонкі хвилясті риски, що мерехтять.

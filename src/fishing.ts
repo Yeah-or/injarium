@@ -49,6 +49,8 @@ export class Fisher {
   private jerk = 0;
 
   hook: Point = { x: 0, y: 0 };
+  /** Кінчик вудки з останнього кадру: звідти йде волосінь. */
+  private tip: Point = { x: 0, y: 0 };
   private hookReady = false;
   line: LineMode = 'air';
   bobberDip = 0;
@@ -86,6 +88,7 @@ export class Fisher {
   }
 
   update(dt: number, g: Geo, pts: BoatPoints, t: number): void {
+    this.tip = pts.tip;
     const s = g.scale;
     const tip = pts.tip;
     const B = this.boat;
@@ -453,6 +456,16 @@ export class Fisher {
     this.go('reel', CONFIG.GOLDEN.reelSec);
   }
 
+  /** Де поплавок, коли волосінь натягнута: там, де вона перетинає поверхню (так його й малюємо). */
+  private bobberAt(g: Geo, t: number): Point | null {
+    const tip = this.tip;
+    const surf = surfaceY(g, this.hook.x, t);
+    const k = (surf - tip.y) / Math.max(1, this.hook.y - tip.y);
+    if (k <= 0 || k >= 1) return null;
+    const x = tip.x + (this.hook.x - tip.x) * k;
+    return { x, y: surfaceY(g, x, t) };
+  }
+
   /** Акула на гачку: гачок у куточку пащі. */
   private holdShark(f: Fish, g: Geo): void {
     const p = f.pointAt(0.43, 0.058, g);
@@ -500,9 +513,8 @@ export class Fisher {
     this.splashIn -= dt;
     if (this.splashIn <= 0) {
       this.splashIn = rand(0.25, 0.45);
-      const tip = this.hook;
-      const sx = lerp(g.w * CONFIG.BOAT_X_RATIO, tip.x, 0.6);
-      fx.splash(sx, surfaceY(g, sx, t), s, 0.35 + this.jerk * 0.4);
+      const b = this.bobberAt(g, t);
+      if (b) fx.splash(b.x, b.y, s, 0.35 + this.jerk * 0.4);
     }
     if (Math.random() < dt * 3) fx.bubbles(f.mouthX(g), f.y, 2, s);
   }
