@@ -116,6 +116,11 @@ export function drawSky(ctx: CanvasRenderingContext2D, g: Geo, t: number): void 
   grad.addColorStop(1, grey > 0 ? mix(C.skyHorizon, '#C3CCD6', grey) : C.skyHorizon);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, g.w, g.waterTop + 12);
+  const deck = deckBottom(g);
+  if (deck !== null) {
+    drawCloudDeck(ctx, g, t, deck, grey);
+    return;
+  }
   const r = Math.max(8, Math.min(g.waterTop * 0.16, 22 * g.scale + 6));
   const n = wx ? wx.clouds : 5;
   const wind = wx ? wx.wind * 2.2 : 1;
@@ -124,6 +129,81 @@ export function drawSky(ctx: CanvasRenderingContext2D, g: Geo, t: number): void 
     const span = g.w + r * 6;
     const x = ((((c.x + t * c.v * wind) % 1) + 1) % 1) * span - r * 3;
     drawCloud(ctx, x, c.y * g.waterTop, r * c.k, g.scale, grey);
+  }
+}
+
+/** Нижній край суцільної хмарності (на свята чи в негоду); null — небо з окремими хмарками. */
+function deckBottom(g: Geo): number | null {
+  if (!wx) return null;
+  const k = wx.holiday ? 1 : Math.max(0, Math.min(1, (wx.gloom - 0.45) / 0.3));
+  if (k <= 0.02) return null;
+  return g.waterTop * (0.1 + 0.42 * k);
+}
+
+/** Детермінований «шум» 0..1 для номера пуфа. */
+const hash = (i: number, k = 1) => {
+  const v = Math.sin(i * 127.1 * k + 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/**
+ * Суцільна снігова хмарність: два ряди пухких хмар, що повільно пливуть.
+ * Задній ряд сіріший і повільніший, передній — білий, з тінню знизу; обидва злиті в один контур.
+ */
+function drawCloudDeck(ctx: CanvasRenderingContext2D, g: Geo, t: number, bottom: number, grey: number): void {
+  const s = g.scale;
+  const R = Math.max(16, g.waterTop * 0.24);
+  const lw = Math.max(1.5, CONFIG.outline.width * s * 0.8);
+  const wind = wx ? 0.6 + wx.wind : 1;
+  const rows = [
+    { y: bottom - R * 0.35, v: 3.5, base: '#D9E1EA', shade: '#B3C0CF', k: 1.25, seed: 2 },
+    { y: bottom, v: 6, base: '#F5F8FB', shade: '#CCD8E5', k: 1, seed: 1 },
+  ];
+  for (const row of rows) {
+    const step = R * 1.45 * row.k;
+    const n = Math.ceil((g.w + R * 4) / step) + 1;
+    const span = n * step;
+    const off = t * row.v * s * wind;
+    const shape = () => {
+      ctx.beginPath();
+      ctx.rect(-20, -20, g.w + 40, row.y - R * 0.45 + 20);
+      for (let i = 0; i < n; i++) {
+        const x = ((((i * step + off) % span) + span) % span) - R * 2;
+        const r = R * row.k * (0.7 + 0.5 * hash(i, row.seed));
+        const cy = row.y - r * 0.55 + (hash(i, row.seed + 5) - 0.5) * R * 0.22;
+        ctx.moveTo(x + r, cy);
+        ctx.arc(x, cy, r, 0, Math.PI * 2);
+      }
+    };
+    shape();
+    ctx.strokeStyle = CONFIG.outline.color;
+    ctx.lineWidth = lw * 2;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    const base = grey > 0 ? mix(row.base, '#8E99A8', grey) : row.base;
+    const shade = grey > 0 ? mix(row.shade, '#6F7C8E', grey) : row.shade;
+    const gr = ctx.createLinearGradient(0, row.y - R * 1.3, 0, row.y + R * 0.1);
+    gr.addColorStop(0, base);
+    gr.addColorStop(0.55, base);
+    gr.addColorStop(1, shade);
+    ctx.fillStyle = gr;
+    ctx.fill();
+    // Світлі відблиски на маківках пуфів переднього ряду.
+    if (row.seed === 1) {
+      ctx.save();
+      shape();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      for (let i = 0; i < n; i++) {
+        const x = ((((i * step + off) % span) + span) % span) - R * 2;
+        const r = R * (0.7 + 0.5 * hash(i, 1));
+        const cy = row.y - r * 0.55 + (hash(i, 6) - 0.5) * R * 0.22;
+        ctx.beginPath();
+        ctx.ellipse(x - r * 0.25, cy - r * 0.45, r * 0.32, r * 0.12, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 }
 
@@ -142,6 +222,10 @@ export function drawPrecip(ctx: CanvasRenderingContext2D, g: Geo, t: number): vo
   const s = g.scale;
   const n = Math.round(flakes.length * wx.precip);
   const bottom = g.waterTop + 4 * s;
+  // Сніг і дощ беруться з-під хмар: від нижнього краю хмарності до води.
+  const deck = deckBottom(g);
+  const from = deck !== null ? deck - g.waterTop * 0.06 : -20;
+  const range = bottom - from;
   const wind = wx.wind;
   if (n > 0) {
     if (wx.snow) {
@@ -150,12 +234,16 @@ export function drawPrecip(ctx: CanvasRenderingContext2D, g: Geo, t: number): vo
         const f = flakes[i];
         // Спокійно падає й гойдається; у шторм летить косо й швидше.
         const fall = (18 + 40 * wx.gloom) * f.v * s;
-        const y = (((f.y * (bottom + 20) + t * fall) % (bottom + 20)) + bottom + 20) % (bottom + 20) - 20;
-        const x = ((((f.x * g.w + y * wind * 0.6 + Math.sin(t * 0.8 + f.p) * 10 * s) % g.w) + g.w) % g.w);
+        const d = (((f.y * range + t * fall) % range) + range) % range;
+        const y = from + d;
+        const x = ((((f.x * g.w + d * wind * 0.6 + Math.sin(t * 0.8 + f.p) * 10 * s) % g.w) + g.w) % g.w);
+        // Щойно з хмари — проявляється, біля води — тане.
+        ctx.globalAlpha = Math.min(1, d / (range * 0.12), (range - d) / (range * 0.08));
         ctx.beginPath();
         ctx.arc(x, y, f.r * s + 0.4, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
     } else {
       ctx.strokeStyle = 'rgba(220, 235, 250, 0.55)';
       ctx.lineWidth = Math.max(1, 1.2 * s);
@@ -163,7 +251,7 @@ export function drawPrecip(ctx: CanvasRenderingContext2D, g: Geo, t: number): vo
       for (let i = 0; i < n; i++) {
         const f = flakes[i];
         const fall = 420 * f.v * s;
-        const y = (((f.y * (bottom + 30) + t * fall) % (bottom + 30)) + bottom + 30) % (bottom + 30) - 30;
+        const y = from + ((((f.y * range + t * fall) % range) + range) % range);
         const x = ((((f.x * g.w + y * wind) % g.w) + g.w) % g.w);
         ctx.beginPath();
         ctx.moveTo(x, y);
@@ -211,6 +299,8 @@ export function islandSproutBox(g: Geo): { x0: number; y0: number; x1: number; y
 }
 
 export function drawLand(ctx: CanvasRenderingContext2D, g: Geo, t: number): void {
+  // Крижини пропливають позаду острівця.
+  if (festive()) drawFloes(ctx, g, t, false);
   const top = g.waterTop;
   const { s, cx } = islandMetrics(g);
   const W = 92 * s;
@@ -249,41 +339,19 @@ export function drawLand(ctx: CanvasRenderingContext2D, g: Geo, t: number): void
   mound();
   outline(ctx, s, 1.1);
 
-  if (festive()) {
-    // Снігова шапка на острівці: хвиляста нижня межа, легкий синюватий відтінок знизу.
-    const cap = () => {
-      ctx.beginPath();
-      ctx.moveTo(cx - W * 0.86, top - H * 0.18);
-      ctx.bezierCurveTo(cx - W * 0.7, top - H * 0.62, cx - W * 0.4, top - H * 1.04, cx, top - H * 1.04);
-      ctx.bezierCurveTo(cx + W * 0.4, top - H * 1.04, cx + W * 0.7, top - H * 0.62, cx + W * 0.86, top - H * 0.18);
-      const bumps = 7;
-      for (let i = bumps; i >= 0; i--) {
-        const u = i / bumps;
-        const x = cx - W * 0.86 + u * W * 1.72;
-        const y = top - H * (0.2 + 0.32 * Math.sin(u * Math.PI)) + (i % 2 ? 3.2 : -1) * s;
-        ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-    };
-    cap();
-    const sg = ctx.createLinearGradient(0, top - H, 0, top - H * 0.2);
-    sg.addColorStop(0, '#FFFFFF');
-    sg.addColorStop(1, '#DCE9F5');
-    ctx.fillStyle = sg;
-    ctx.lineJoin = 'round';
-    ctx.fill();
-    outline(ctx, s, 0.8);
-  }
+  if (festive()) drawIslandSnow(ctx, g, cx, top, W, H, s, t);
 
-  // Мушля, зірочка й камінчик.
-  drawStar(ctx, cx + W * 0.5, top - H * 0.32, 5 * s, s);
-  drawShell(ctx, cx - W * 0.55, top - H * 0.25, 4 * s, s);
-  ctx.beginPath();
-  ctx.ellipse(cx + W * 0.22, top - H * 0.72, 5 * s, 3.2 * s, 0, Math.PI, 0);
-  ctx.closePath();
-  ctx.fillStyle = C.rock;
-  ctx.fill();
-  outline(ctx, s, 0.7);
+  // Мушля, зірочка й камінчик (узимку їх засипало снігом — натомість сніговик).
+  if (!festive()) {
+    drawStar(ctx, cx + W * 0.5, top - H * 0.32, 5 * s, s);
+    drawShell(ctx, cx - W * 0.55, top - H * 0.25, 4 * s, s);
+    ctx.beginPath();
+    ctx.ellipse(cx + W * 0.22, top - H * 0.72, 5 * s, 3.2 * s, 0, Math.PI, 0);
+    ctx.closePath();
+    ctx.fillStyle = C.rock;
+    ctx.fill();
+    outline(ctx, s, 0.7);
+  } else drawSnowman(ctx, cx + W * 0.5, top - H * 0.42, s, t);
 
   // Єдиний паросток: довге вигнуте стебло, як у пальми, і два великі листки на верхівці.
   const bx = cx - W * 0.08;
@@ -306,10 +374,19 @@ export function drawLand(ctx: CanvasRenderingContext2D, g: Geo, t: number): void
   ctx.strokeStyle = C.pipStem;
   ctx.lineWidth = 7 * s;
   ctx.stroke();
+  if (festive()) {
+    // Замет снігу біля стебла.
+    ctx.beginPath();
+    ctx.ellipse(bx, by + 1 * s, 10 * s, 5 * s, 0, Math.PI, 0);
+    ctx.closePath();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    outline(ctx, s, 0.6);
+  }
   // Кілька травинок біля основи.
   ctx.strokeStyle = CONFIG.outline.color;
   ctx.lineWidth = lw(0.6);
-  for (const dx of [-9, -5, 6, 10]) {
+  for (const dx of festive() ? [] : [-9, -5, 6, 10]) {
     const sw = Math.sin(t * 2 + dx) * 1.2 * s;
     ctx.beginPath();
     ctx.moveTo(bx + dx * s, by + 3 * s);
@@ -543,63 +620,267 @@ const bedBits = Array.from({ length: 14 }, (_, i) => ({
   alt: Math.random() < 0.5,
 }));
 
-/** Крижинки на поверхні (на свята): позиція, розмір, швидкість дрейфу. */
-const floes = Array.from({ length: 4 }, (_, i) => ({
-  x: (i + 0.3 + Math.random() * 0.4) / 4,
-  k: 0.7 + Math.random() * 0.6,
-  v: (Math.random() < 0.5 ? -1 : 1) * (0.003 + Math.random() * 0.004),
-  p: Math.random() * Math.PI * 2,
-}));
+/** Крижини (на свята): час від часу одна повільно пропливає через кадр. */
+const floes = [
+  { dir: 1 as const, k: 1, gap: 35, off: 8, seed: 1 },
+  { dir: -1 as const, k: 0.75, gap: 55, off: 70, seed: 2 },
+];
 
-/** Крижина з шапкою снігу, гойдається на хвилях. Не запливає під острів і човен. */
-function drawFloes(ctx: CanvasRenderingContext2D, g: Geo, t: number): void {
+/** Де зараз крижина (або null, якщо вона за кадром) і її розмір. */
+function floeAt(g: Geo, t: number, f: (typeof floes)[number]): { x: number; r: number } | null {
+  const s = g.scale;
+  const r = 34 * s * f.k;
+  const v = 10 * s;
+  const cross = (g.w + r * 4) / v;
+  const period = cross + f.gap;
+  const tau = (t + f.off) % period;
+  if (tau > cross) return null;
+  return { x: f.dir > 0 ? -r * 2 + v * tau : g.w + r * 2 - v * tau, r };
+}
+
+/** under = false — надводна частина (позаду острова), true — бліда підводна частина під водою. */
+function drawFloes(ctx: CanvasRenderingContext2D, g: Geo, t: number, under: boolean): void {
   const s = g.scale;
   for (const f of floes) {
-    const span = g.w + 120 * s;
-    const x = ((((f.x + t * f.v) % 1) + 1) % 1) * span - 60 * s;
-    const y = surfaceY(g, x, t);
-    const r = 22 * s * f.k;
-    const tilt = Math.sin(t * 1.1 + f.p) * 0.06;
+    const p = floeAt(g, t, f);
+    if (!p) continue;
+    const { x, r } = p;
+    const y = surfaceY(g, x, t) + Math.sin(t * 0.9 + f.seed) * 1.5 * s;
+    const tilt = Math.sin(t * 0.7 + f.seed * 2) * 0.035;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(tilt);
-    // Підводна частина — бліда, просвічує крізь воду.
-    ctx.fillStyle = 'rgba(200, 235, 250, 0.35)';
-    ctx.beginPath();
-    ctx.moveTo(-r, 0);
-    ctx.lineTo(-r * 0.6, r * 0.7);
-    ctx.lineTo(r * 0.7, r * 0.6);
-    ctx.lineTo(r * 1.05, 0);
-    ctx.closePath();
-    ctx.fill();
-    // Надводна частина.
-    const top = () => {
+    if (under) {
+      // Підводна частина крижини — велика, бліда, згасає вглиб.
+      const gr = ctx.createLinearGradient(0, 0, 0, r * 1.3);
+      gr.addColorStop(0, 'rgba(190, 235, 252, 0.45)');
+      gr.addColorStop(1, 'rgba(190, 235, 252, 0)');
+      ctx.fillStyle = gr;
       ctx.beginPath();
-      ctx.moveTo(-r * 1.05, r * 0.08);
-      ctx.lineTo(-r * 0.85, -r * 0.28);
-      ctx.lineTo(r * 0.75, -r * 0.32);
-      ctx.lineTo(r * 1.1, r * 0.08);
+      ctx.moveTo(-r * 1.05, 0);
+      ctx.lineTo(-r * 0.85, r * 0.7);
+      ctx.lineTo(-r * 0.2, r * 1.3);
+      ctx.lineTo(r * 0.6, r * 1.05);
+      ctx.lineTo(r * 1.1, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+    const lw = Math.max(1.2, CONFIG.outline.width * s * 0.7);
+    // Бічна льодяна стінка: світла зверху, бірюзова біля води.
+    const body = () => {
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.08, r * 0.15);
+      ctx.lineTo(-r * 0.98, -r * 0.22);
+      ctx.lineTo(-r * 0.62, -r * 0.34);
+      ctx.lineTo(-r * 0.1, -r * 0.3);
+      ctx.lineTo(r * 0.38, -r * 0.4);
+      ctx.lineTo(r * 0.92, -r * 0.28);
+      ctx.lineTo(r * 1.12, r * 0.15);
       ctx.closePath();
     };
-    top();
-    const ig = ctx.createLinearGradient(0, -r * 0.3, 0, r * 0.1);
-    ig.addColorStop(0, '#E8F7FD');
-    ig.addColorStop(1, '#A9DDF2');
+    body();
+    const ig = ctx.createLinearGradient(0, -r * 0.4, 0, r * 0.15);
+    ig.addColorStop(0, '#E9F8FE');
+    ig.addColorStop(1, '#86CFEA');
     ctx.fillStyle = ig;
     ctx.fill();
-    ctx.lineJoin = 'round';
-    outline(ctx, s, 0.6);
-    // Сніг зверху.
+    ctx.save();
+    body();
+    ctx.clip();
+    // Тріщини й грані льоду.
+    ctx.strokeStyle = 'rgba(70, 150, 190, 0.55)';
+    ctx.lineWidth = Math.max(0.8, 1 * s);
     ctx.beginPath();
-    ctx.moveTo(-r * 0.9, -r * 0.24);
-    ctx.quadraticCurveTo(-r * 0.4, -r * 0.62, 0, -r * 0.4);
-    ctx.quadraticCurveTo(r * 0.4, -r * 0.62, r * 0.78, -r * 0.28);
+    ctx.moveTo(-r * 0.5, -r * 0.1);
+    ctx.lineTo(-r * 0.35, r * 0.1);
+    ctx.moveTo(r * 0.25, -r * 0.15);
+    ctx.lineTo(r * 0.4, r * 0.02);
+    ctx.lineTo(r * 0.32, r * 0.14);
+    ctx.moveTo(r * 0.75, -r * 0.05);
+    ctx.lineTo(r * 0.85, r * 0.12);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.9, -r * 0.05);
+    ctx.lineTo(-r * 0.75, -r * 0.08);
+    ctx.lineTo(-r * 0.82, r * 0.1);
     ctx.closePath();
-    ctx.fillStyle = '#FFFFFF';
     ctx.fill();
-    outline(ctx, s, 0.55);
+    ctx.restore();
+    body();
+    ctx.strokeStyle = CONFIG.outline.color;
+    ctx.lineWidth = lw;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    // Товстий сніг зверху з м'якими горбиками.
+    const snow = () => {
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.02, -r * 0.16);
+      ctx.quadraticCurveTo(-r * 0.95, -r * 0.5, -r * 0.55, -r * 0.52);
+      ctx.quadraticCurveTo(-r * 0.3, -r * 0.62, -r * 0.05, -r * 0.5);
+      ctx.quadraticCurveTo(r * 0.35, -r * 0.7, r * 0.7, -r * 0.52);
+      ctx.quadraticCurveTo(r * 1.0, -r * 0.45, r * 0.98, -r * 0.2);
+      ctx.quadraticCurveTo(r * 0.8, -r * 0.24, r * 0.66, -r * 0.16);
+      ctx.quadraticCurveTo(r * 0.5, -r * 0.27, r * 0.3, -r * 0.2);
+      ctx.quadraticCurveTo(r * 0.05, -r * 0.3, -r * 0.2, -r * 0.18);
+      ctx.quadraticCurveTo(-r * 0.55, -r * 0.3, -r * 0.75, -r * 0.14);
+      ctx.quadraticCurveTo(-r * 0.9, -r * 0.2, -r * 1.02, -r * 0.16);
+      ctx.closePath();
+    };
+    snow();
+    const sg = ctx.createLinearGradient(0, -r * 0.65, 0, -r * 0.15);
+    sg.addColorStop(0, '#FFFFFF');
+    sg.addColorStop(1, '#D9E8F5');
+    ctx.fillStyle = sg;
+    ctx.fill();
+    ctx.lineWidth = lw;
+    ctx.stroke();
+    // Блискітки на снігу.
+    for (let i = 0; i < 3; i++) {
+      const tw = Math.sin(t * 3 + i * 2.1 + f.seed);
+      if (tw < 0.4) continue;
+      const sx = (-0.5 + i * 0.45) * r;
+      const sy = -r * (0.45 + 0.05 * i);
+      const k = 2.2 * s * tw;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+      ctx.lineWidth = Math.max(0.8, 0.9 * s);
+      ctx.beginPath();
+      ctx.moveTo(sx - k, sy);
+      ctx.lineTo(sx + k, sy);
+      ctx.moveTo(sx, sy - k);
+      ctx.lineTo(sx, sy + k);
+      ctx.stroke();
+    }
     ctx.restore();
   }
+}
+
+/** Товстий шар снігу на острівці: пухка шапка з наметами по краях, тінню знизу й блискітками. */
+function drawIslandSnow(ctx: CanvasRenderingContext2D, g: Geo, cx: number, top: number, W: number, H: number, s: number, t: number): void {
+  void g;
+  const T = 9 * s;
+  const cap = () => {
+    ctx.beginPath();
+    ctx.moveTo(cx - W * 0.92, top - H * 0.08);
+    ctx.bezierCurveTo(cx - W * 0.86, top - H * 0.5 - T * 0.5, cx - W * 0.5, top - H - T, cx - W * 0.1, top - H - T);
+    ctx.bezierCurveTo(cx + W * 0.35, top - H - T * 1.05, cx + W * 0.8, top - H * 0.62 - T, cx + W * 0.92, top - H * 0.08);
+    // Нижній край — пухкі «подушки» снігу.
+    const n = 8;
+    for (let i = n; i > 0; i--) {
+      const u0 = i / n;
+      const u1 = (i - 1) / n;
+      const x0 = cx - W * 0.92 + u0 * W * 1.84;
+      const x1 = cx - W * 0.92 + u1 * W * 1.84;
+      const yb = (u: number) => top - H * (0.08 + 0.34 * Math.sin(u * Math.PI));
+      const dip = (i % 2 ? 5 : 3) * s;
+      ctx.quadraticCurveTo((x0 + x1) / 2, Math.max(yb(u0), yb(u1)) + dip, x1, yb(u1));
+    }
+    ctx.closePath();
+  };
+  cap();
+  const sg = ctx.createLinearGradient(0, top - H - T, 0, top - H * 0.05);
+  sg.addColorStop(0, '#FFFFFF');
+  sg.addColorStop(0.65, '#F1F7FC');
+  sg.addColorStop(1, '#C9DCEE');
+  ctx.fillStyle = sg;
+  ctx.fill();
+  ctx.save();
+  cap();
+  ctx.clip();
+  // Блакитна тінь на правому схилі й світлий відблиск зліва.
+  ctx.fillStyle = 'rgba(150, 185, 220, 0.3)';
+  ctx.beginPath();
+  ctx.ellipse(cx + W * 0.55, top - H * 0.3, W * 0.45, H * 0.6, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.beginPath();
+  ctx.ellipse(cx - W * 0.4, top - H * 0.85 - T * 0.4, W * 0.18, T * 0.28, -0.25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  cap();
+  ctx.lineJoin = 'round';
+  outline(ctx, s, 0.9);
+  // Блискітки.
+  for (let i = 0; i < 5; i++) {
+    const tw = Math.sin(t * 2.6 + i * 1.7);
+    if (tw < 0.5) continue;
+    const sx = cx + (-0.6 + i * 0.3) * W;
+    const sy = top - H * (0.35 + 0.4 * Math.sin((0.2 + i * 0.15) * Math.PI)) - T * 0.3;
+    const k = 2 * s * tw;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 1)';
+    ctx.lineWidth = Math.max(0.8, 0.9 * s);
+    ctx.beginPath();
+    ctx.moveTo(sx - k, sy);
+    ctx.lineTo(sx + k, sy);
+    ctx.moveTo(sx, sy - k);
+    ctx.lineTo(sx, sy + k);
+    ctx.stroke();
+  }
+}
+
+/** Маленький сніговик: три кулі, відерце, морквяний ніс, шарфик і руки-гілочки. */
+function drawSnowman(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, t: number): void {
+  const lw = Math.max(1, CONFIG.outline.width * s * 0.7);
+  const balls: [number, number][] = [[0, 8], [-12.5, 6], [-22, 4.6]];
+  // Руки-гілочки.
+  ctx.strokeStyle = '#6B4423';
+  ctx.lineWidth = Math.max(1, 1.4 * s);
+  ctx.lineCap = 'round';
+  const wave = Math.sin(t * 2) * 0.15;
+  for (const d of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + d * 4 * s, y - 13 * s);
+    ctx.lineTo(x + d * 12 * s, y - (17 + (d > 0 ? wave * 10 : 0)) * s);
+    ctx.stroke();
+  }
+  for (const [dy, r] of balls) {
+    ctx.beginPath();
+    ctx.arc(x, y + dy * s, r * s, 0, Math.PI * 2);
+    const gr = ctx.createRadialGradient(x - r * 0.35 * s, y + (dy - r * 0.35) * s, r * 0.1 * s, x, y + dy * s, r * s);
+    gr.addColorStop(0, '#FFFFFF');
+    gr.addColorStop(1, '#D3E2F0');
+    ctx.fillStyle = gr;
+    ctx.fill();
+    ctx.strokeStyle = CONFIG.outline.color;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  }
+  // Шарфик.
+  ctx.fillStyle = '#E8414E';
+  ctx.beginPath();
+  ctx.roundRect(x - 5 * s, y - 18.3 * s, 10 * s, 2.6 * s, 1.3 * s);
+  ctx.roundRect(x + 1.5 * s, y - 17 * s, 2.6 * s, 6 * s, 1.2 * s);
+  ctx.fill();
+  ctx.lineWidth = Math.max(0.7, lw * 0.6);
+  ctx.stroke();
+  // Очі, ґудзики й ніс-морквинка.
+  ctx.fillStyle = '#111';
+  for (const [dx, dy] of [[-1.6, -23], [1.6, -23], [0, -14], [0, -10.5], [0, -2], [0, 2]] as const) {
+    ctx.beginPath();
+    ctx.arc(x + dx * s, y + dy * s, 0.75 * s + 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#FF8A2A';
+  ctx.beginPath();
+  ctx.moveTo(x, y - 21.6 * s);
+  ctx.lineTo(x + 5 * s, y - 21 * s);
+  ctx.lineTo(x, y - 20.3 * s);
+  ctx.closePath();
+  ctx.fill();
+  // Відерце на голові.
+  ctx.fillStyle = '#4C6A8A';
+  ctx.beginPath();
+  ctx.moveTo(x - 3.6 * s, y - 25.8 * s);
+  ctx.lineTo(x - 2.6 * s, y - 30 * s);
+  ctx.lineTo(x + 2.6 * s, y - 30 * s);
+  ctx.lineTo(x + 3.6 * s, y - 25.8 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = CONFIG.outline.color;
+  ctx.lineWidth = Math.max(0.8, lw * 0.8);
+  ctx.stroke();
 }
 
 let waterGrad: { key: string; fill: CanvasGradient; sand: CanvasGradient } | null = null;
@@ -654,6 +935,8 @@ export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number): voi
     ctx.fillStyle = gr;
     ctx.fill();
   }
+
+  if (festive()) drawFloes(ctx, g, t, true);
 
   // Промені світла: починаються рівно від поверхні, йдуть вглиб з однаковим легким нахилом,
   // розширюються й згасають. Усе обрізано по воді, тож над поверхню вони не вилазять.
@@ -815,7 +1098,6 @@ export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number): voi
   ctx.lineWidth = Math.max(2, 3 * g.scale);
   ctx.lineJoin = 'round';
   ctx.stroke();
-  if (festive()) drawFloes(ctx, g, t);
 }
 
 // ---------- Човен і Pip ----------

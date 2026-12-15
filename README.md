@@ -107,8 +107,9 @@ refreshed every minute):
 The chip next to the title shows the current change. In the demo the weather cycles through every state;
 `?weather=-12` pins a value for testing.
 
-From December 1 to January 15 the ocean is festive: a calm light snowfall, snowy clouds, a snow-capped island,
-the sprout dressed as a Christmas tree (lights, baubles, a star), Pip in a Santa hat, ice floes on the surface
+From December 1 to January 15 the ocean is festive: the sky is covered with slowly drifting snow clouds and calm
+snow falls from under them, a thick layer of snow and a snowman on the island,
+the sprout dressed as a Christmas tree (lights, baubles, a star), Pip in a Santa hat, an ice floe drifting by now and then
 and fairy lights on the seaweed. `?holiday=0` or `?holiday=1` switches it by hand.
 
 ## Fishing, catch log, megalodon
