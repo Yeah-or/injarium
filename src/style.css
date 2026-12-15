@@ -52,6 +52,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
 }
 #whale-banner.show { transform: translate(-50%, 0); visibility: visible; transition: transform 0.45s cubic-bezier(.2,1.4,.4,1); }
 #whale-banner.mega { background: #3A4A5E; color: #E8EEF6; }
+#whale-banner.risky { background: #4A2236; color: #FFE6EC; }
 #whale-banner strong { font-weight: 700; }
 #whale-banner .sum { font-weight: 700; font-size: 16px; }
 #whale-banner .from { opacity: 0.75; font-size: 12px; }
@@ -247,29 +248,3 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
 #fish-tip a:hover { text-decoration: underline; }
 #fish-tip .note { color: #5A6B7E; font-weight: 600; }
 
-/* ---------- Ставка на кита: маленька плашка в правому нижньому куті ---------- */
-#bet {
-  position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 2;
-  display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 9px; border-radius: 999px;
-  background: rgba(10, 40, 80, 0.55); color: #EAF7FF;
-  font: 600 12px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none;
-  transition: background 0.3s;
-}
-#bet[hidden] { display: none; }
-#bet .icon { font-size: 14px; }
-#bet .pick {
-  appearance: none; border: 1.5px solid #111; border-radius: 999px; padding: 3px 9px; cursor: pointer;
-  font: 700 11px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1E2552; background: #C9D2F0;
-  box-shadow: 0 1.5px 0 #111;
-}
-#bet .pick:hover { background: #fff; }
-#bet .pick:active { transform: translateY(1px); box-shadow: none; }
-#bet .score { opacity: 0.7; font-weight: 500; font-variant-numeric: tabular-nums; padding-right: 4px; }
-#bet.wait .text { font-variant-numeric: tabular-nums; padding-right: 4px; }
-#bet.won { background: rgba(30, 150, 90, 0.8); }
-#bet.lost { background: rgba(80, 90, 110, 0.75); }
-#bet.won .text, #bet.lost .text { padding-right: 4px; }
-@media (max-width: 699px) {
-  /* На телефоні легенда займає весь низ: ставка — над нею, праворуч. */
-  #bet { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 58px); right: 8px; font-size: 11px; }
-}

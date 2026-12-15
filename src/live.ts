@@ -201,6 +201,10 @@ export class LiveStream {
     if (this.seen.has(tx.hash)) return;
     this.seen.add(tx.hash);
     if (this.seen.size > 5000) this.seen = new Set([...this.seen].slice(-2500));
+    if (tx.risky) {
+      this.queue.push(tx);
+      return;
+    }
     if (tx.usd < MIN_FISH) {
       if (this.planktonBudget < 1) return;
       this.planktonBudget -= 1;
@@ -379,6 +383,25 @@ export class LiveStream {
       msgs = JSON.parse(String(t.messages || '[]'));
     } catch {
       return;
+    }
+    // Ризикований дозвіл: authz-грант без обмежень на переказ токенів (так працюють фішингові дрейнери).
+    for (const m of msgs) {
+      if (!String(m.type).endsWith('MsgGrant')) continue;
+      const v = (m.value ?? {}) as AnyObj;
+      const auth = ((v.grant as AnyObj | undefined)?.authorization ?? {}) as AnyObj;
+      if (String(auth['@type'] ?? '').endsWith('GenericAuthorization') && String(auth.msg ?? '').endsWith('bank.v1beta1.MsgSend')) {
+        this.push({
+          hash: String(t.hash ?? ''),
+          usd: 0,
+          token: '',
+          from: shortAddr(String(v.granter ?? '')),
+          time: Date.now(),
+          type: 'other',
+          source: 'other',
+          risky: { grantee: shortAddr(String(v.grantee ?? '')) },
+        });
+        return;
+      }
     }
     // Розгортаємо authz MsgExec.
     const flat: { type: string; v: AnyObj }[] = [];

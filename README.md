@@ -15,8 +15,6 @@ clay pot, fishes for "golden fish": transactions with a pretty amount or a prett
 - Click the water to drop food: nearby fish swim over and eat it. A quick swipe through the water scares the fish away.
 - Hover the sprout on the island for a link to [Sprout Fun](https://sprout.fun/); Pip can link to its own site too
   (`LINKS` in the config).
-- Whale bet (bottom right): guess whether a whale swims by in the next 3 minutes. Just for fun: no money, the score is
-  kept only in your browser.
 - Languages: English (default), Українська, 中文, Español (switcher at the top left, or `?lang=en|uk|zh|es`).
 
 ## How it works
@@ -124,6 +122,10 @@ and fairy lights on the seaweed. `?holiday=0` or `?holiday=1` switches it by han
 - **Catch log** (top right) covers the last 24 hours and is kept in the browser between visits (`GOLDEN.logWindowHours`).
 - **Megalodon:** a transaction of $100k+ (no lowered thresholds). An ancient scarred monster almost as wide as the screen
   (torn fins, open wounds, rows of teeth, old hooks in its lip) glides through the far background, behind the haze: it crosses in 18 s and comes back. At most once every 90 s (`CONFIG.MEGALODON`).
+- **Anglerfish (risky permission):** when someone gives another address an unlimited right to send all of their
+  tokens (an authz `GenericAuthorization` for `MsgSend`), an anglerfish with a glowing lure swims through the deep and
+  nearby fish flee. Phishing drainers use exactly this, but so do trading bots, so it means "risky", not "hacked".
+  Hover it to see who granted access to whom (`CONFIG.ANGLER`).
 - **Far plane:** when the ocean is nearly full, new creatures swim by further back, smaller and hazier (`CONFIG.FAR`).
 - Fry swim in schools of 3 to 14, depending on how many fish there are (`BEHAVIOR.school`).
 
@@ -179,7 +181,7 @@ All numbers, limits, speeds and colors are in [`src/config.ts`](src/config.ts). 
 | Behavior: schools, predators, limits | `BEHAVIOR`, `LIMITS` |
 | Megalodon | `MEGALODON` |
 | Fish colors by transaction type, platform names, scene colors | `TYPES`, `SOURCES`, `colors` |
-| Food, scaring, whale bet, sprout and Pip links | `INTERACT`, `BET`, `LINKS` |
+| Food, scaring, sprout and Pip links | `INTERACT`, `LINKS` |
 | Weather thresholds and holiday dates | `WEATHER` |
 | Smoothness (automatic quality) | `QUALITY` |
 
@@ -205,10 +207,10 @@ src/
   fish.ts        fish and placeholders
   fishing.ts     Pip and fishing
   megalodon.ts   megalodon
+  angler.ts      anglerfish (risky permissions)
   scene.ts       sky, island, water, pot, Pip
   tooltip.ts     the tooltip over a fish
   interact.ts    food, scaring, sprout and Pip links
-  bet.ts         whale bet
   weather.ts     weather from the INJ 24h price change, holiday season
   ui.ts          catch banner, log, legend
   i18n.ts        translations

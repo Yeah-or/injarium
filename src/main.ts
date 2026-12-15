@@ -13,8 +13,8 @@ import { loadSprites } from './sprites';
 import { formatUsd, initCatchUi } from './ui';
 import { initLangSwitch, onLangChange, t as tr } from './i18n';
 import { initTooltip } from './tooltip';
+import { Anglers } from './angler';
 import { initInteract } from './interact';
-import { initBet, type Bet } from './bet';
 import { onTradeTxResolved } from './tradeTx';
 import type { Tx } from './types';
 
@@ -39,7 +39,8 @@ const ocean = new Ocean();
 const fisher = new Fisher(ocean);
 initLangSwitch();
 const ui = initCatchUi();
-const tooltip = initTooltip(canvas, ocean, () => geo);
+const anglers = new Anglers();
+const tooltip = initTooltip(canvas, ocean, () => geo, anglers);
 
 /** Поточний крок якості (CONFIG.QUALITY.steps): чіткість і кількість істот. */
 const Q = CONFIG.QUALITY;
@@ -82,14 +83,14 @@ function setQuality(step: number): void {
 // ---------- Банер кита ----------
 
 let bannerTimer = 0;
-function showBanner(title: string, tx: { usd: number; token: string; from: string }, cls = ''): void {
+function showBanner(title: string, tx: { usd: number; token: string; from: string }, cls = '', sumText?: string): void {
   whaleBanner.textContent = '';
   whaleBanner.className = cls;
   const head = document.createElement('strong');
   head.textContent = title;
   const sum = document.createElement('span');
   sum.className = 'sum';
-  sum.textContent = `${formatUsd(tx.usd)} ${tx.token}`;
+  sum.textContent = sumText ?? `${formatUsd(tx.usd)} ${tx.token}`;
   const from = document.createElement('span');
   from.className = 'from';
   from.textContent = tx.from;
@@ -100,11 +101,8 @@ function showBanner(title: string, tx: { usd: number; token: string; from: strin
   window.clearTimeout(bannerTimer);
   bannerTimer = window.setTimeout(() => whaleBanner.classList.remove('show'), CONFIG.WHALE_BANNER_SEC * 1000);
 }
-/** Ставка на кита (створюється, коли відомо, наживо чи демо). */
-let bet: Bet | undefined;
 ocean.events.onWhale = (f) => {
   if (!mega.active) showBanner(tr('banner.whale'), f.tx);
-  bet?.whale();
 };
 
 // ---------- Мегалодон ----------
@@ -144,6 +142,11 @@ renderPower();
 let lastGold = -Infinity;
 const tradeFish = new WeakMap<Tx, Fish>();
 function addTx(tx: Tx, g: Geo): void {
+  if (tx.risky) {
+    // Ризикований дозвіл: у глибині пропливає риба-вудильник.
+    if (anglers.add(tx, g) && !mega.active) showBanner(tr('banner.risky'), tx, 'risky', tr('risky.what'));
+    return;
+  }
   if (tx.old) {
     // Події з розігріву: просто наповнюють океан, без золота й банерів.
     ocean.add(tx, g, { silent: true, startAge: Math.random() * 5 });
@@ -186,7 +189,6 @@ function renderBadge(): void {
     : badgeMode.why
       ? tr('badge.demoFail', { why: badgeMode.why })
       : tr('badge.demoTitle');
-  bet?.refresh();
 }
 onLangChange(renderBadge);
 
@@ -249,7 +251,6 @@ else {
     })
     .catch((e) => startDemo(`SDK: ${(e as Error).message}`));
 }
-bet = initBet(() => !badgeMode.live);
 
 // ---------- Головний цикл ----------
 
@@ -320,6 +321,7 @@ function tick(dt: number): void {
   fisher.update(dt, g, pts, t);
   ocean.update(dt, g);
   mega.update(dt);
+  anglers.update(dt, g, ocean);
   const lv = (window as unknown as { live?: { injChange: number | null } }).live;
   if (lv) weather.setChange(lv.injChange);
   weather.update(dt);
@@ -334,6 +336,7 @@ function tick(dt: number): void {
     ocean.drawFar(ctx, g);
   });
   ocean.drawCrumbs(ctx, g);
+  anglers.draw(ctx, g, t);
 
   // Великі позаду, дрібні попереду; золоті й ті, що на гачку, — поверх усіх.
   const buckets = ocean.buckets;
@@ -373,6 +376,6 @@ fpsEl.hidden = !showFps;
 requestAnimationFrame(frame);
 
 // Для налагодження з консолі браузера.
-Object.assign(window, { ocean, fisher, fx, tick, findBeauty, mega, setQuality, weather });
+Object.assign(window, { ocean, fisher, fx, tick, findBeauty, mega, setQuality, weather, anglers });
 // ?mega=1 — мегалодон одразу після старту (для перевірки).
 if (params.has('mega')) mega.trigger({ ...randomTx('whale'), usd: 250_000 });

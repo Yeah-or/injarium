@@ -1,6 +1,7 @@
 // Підказка над рибкою: наведіть мишку (або торкніться на телефоні) — видно тип, суму, платформу
 // й посилання на транзакцію в Explorer. Клік по рибці відкриває посилання одразу.
 // Увесь текст — через textContent: дані з мережі не потрапляють у HTML.
+import type { Angler, Anglers } from './angler';
 import type { Ocean } from './ecosystem';
 import { typeLook, type Fish } from './fish';
 import { onLangChange, t } from './i18n';
@@ -35,9 +36,13 @@ export function fishAt(ocean: Ocean, g: Geo, x: number, y: number): Fish | null 
   return best;
 }
 
-export function initTooltip(canvas: HTMLCanvasElement, ocean: Ocean, geo: () => Geo): Tooltip {
+/** Над чим підказка: звичайна рибка або вудильник (ризикований дозвіл). */
+type Target = Fish | Angler;
+
+export function initTooltip(canvas: HTMLCanvasElement, ocean: Ocean, geo: () => Geo, anglers: Anglers): Tooltip {
+  const targetAt = (x: number, y: number): Target | null => fishAt(ocean, geo(), x, y) ?? anglers.at(x, y, geo());
   const tip = document.getElementById('fish-tip')!;
-  let fish: Fish | null = null;
+  let fish: Target | null = null;
   let hideTimer = 0;
   let overTip = false;
 
@@ -53,9 +58,13 @@ export function initTooltip(canvas: HTMLCanvasElement, ocean: Ocean, geo: () => 
     }, 500);
   };
 
-  function render(f: Fish): void {
+  function render(f: Target): void {
     const tx = f.tx;
     tip.textContent = '';
+    if (tx.risky) {
+      renderRisky(f);
+      return;
+    }
     const head = document.createElement('div');
     head.className = 'head';
     const dot = document.createElement('span');
@@ -86,7 +95,38 @@ export function initTooltip(canvas: HTMLCanvasElement, ocean: Ocean, geo: () => 
     }
   }
 
-  function show(f: Fish): void {
+  /** Вудильник: хто кому дав право переказувати всі токени. */
+  function renderRisky(f: Target): void {
+    const tx = f.tx;
+    const head = document.createElement('div');
+    head.className = 'head';
+    const dot = document.createElement('span');
+    dot.className = 'src-dot';
+    dot.style.background = '#FF4F6E';
+    const kind = document.createElement('span');
+    kind.textContent = t('kind.angler');
+    const what = document.createElement('strong');
+    what.textContent = t('risky.what');
+    head.append(dot, kind, what);
+    const from = document.createElement('div');
+    from.className = 'from';
+    from.textContent = t('risky.from', { from: tx.from, to: tx.risky!.grantee });
+    const note = document.createElement('div');
+    note.className = 'note';
+    note.textContent = t('risky.note');
+    tip.append(head, from, note);
+    const url = explorerUrl(tx);
+    if (url) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = `${linkTitle(tx)} · ${t('tip.open')}`;
+      tip.append(a);
+    }
+  }
+
+  function show(f: Target): void {
     window.clearTimeout(hideTimer);
     if (fish !== f) {
       fish = f;
@@ -120,7 +160,7 @@ export function initTooltip(canvas: HTMLCanvasElement, ocean: Ocean, geo: () => 
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse') return;
     const p = point(e);
-    const f = fishAt(ocean, geo(), p.x, p.y);
+    const f = targetAt(p.x, p.y);
     if (f) show(f);
     else if (fish) {
       canvas.style.cursor = '';
@@ -132,7 +172,7 @@ export function initTooltip(canvas: HTMLCanvasElement, ocean: Ocean, geo: () => 
   });
   canvas.addEventListener('pointerdown', (e) => {
     const p = point(e);
-    const f = fishAt(ocean, geo(), p.x, p.y);
+    const f = targetAt(p.x, p.y);
     if (e.pointerType === 'mouse') {
       // Клік по рибці — одразу в Explorer.
       const url = f && explorerUrl(f.tx);

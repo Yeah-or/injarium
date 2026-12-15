@@ -85,6 +85,7 @@ export class DemoStream {
   private nextPlankton: number;
   private nextGold: number;
   private readonly goldEvery: number;
+  private nextRisky = 8;
 
   /** k — множник частоти (для стрес-тесту). */
   constructor(k = 1, goldEvery: number = CONFIG.DEMO.goldenEverySec) {
@@ -106,6 +107,11 @@ export class DemoStream {
     if (this.nextGold <= 0) {
       out.push(prettyTx());
       this.nextGold = gap(1 / this.goldEvery);
+    }
+    this.nextRisky -= dt;
+    if (this.nextRisky <= 0) {
+      out.push({ ...randomTx('fry'), usd: 0, token: '', risky: { grantee: randomAddress() } });
+      this.nextRisky = gap(1 / CONFIG.ANGLER.demoEverySec);
     }
     this.nextPlankton -= dt;
     while (this.nextPlankton <= 0) {
