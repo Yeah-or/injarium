@@ -14,8 +14,8 @@ const festive = () => !!wx?.holiday;
 /** Змішати два кольори #RRGGBB, k = 0..1. */
 function mix(a: string, b: string, k: number): string {
   const p = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
-  const ch = (i: number) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * k);
-  return `rgb(${ch(0)}, ${ch(1)}, ${ch(2)})`;
+  const ch = (i: number) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * k).toString(16).padStart(2, '0');
+  return `#${ch(0)}${ch(1)}${ch(2)}`;
 }
 
 /** Геометрія сцени для поточного розміру екрана. */
@@ -111,16 +111,23 @@ function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, r: numbe
 
 export function drawSky(ctx: CanvasRenderingContext2D, g: Geo, t: number): void {
   const grey = wx?.grey ?? 0;
+  const deck = deckBottom(g);
+  if (deck !== null) {
+    // Суцільно затягнуте небо: жодного синього — лише сірі снігові хмари, світлішають до обрію.
+    const storm = Math.max(0, (wx?.gloom ?? 0) - 0.5) * 2;
+    const oc = ctx.createLinearGradient(0, 0, 0, g.waterTop + 12);
+    oc.addColorStop(0, mix('#C4CCD5', '#7D8896', storm));
+    oc.addColorStop(1, mix('#E4E9EE', '#A9B2BD', storm));
+    ctx.fillStyle = oc;
+    ctx.fillRect(0, 0, g.w, g.waterTop + 12);
+    drawCloudDeck(ctx, g, t, deck, storm);
+    return;
+  }
   const grad = ctx.createLinearGradient(0, 0, 0, g.waterTop + 12);
   grad.addColorStop(0, grey > 0 ? mix(C.sky, '#6E7F95', grey * 0.8) : C.sky);
   grad.addColorStop(1, grey > 0 ? mix(C.skyHorizon, '#C3CCD6', grey) : C.skyHorizon);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, g.w, g.waterTop + 12);
-  const deck = deckBottom(g);
-  if (deck !== null) {
-    drawCloudDeck(ctx, g, t, deck, grey);
-    return;
-  }
   const r = Math.max(8, Math.min(g.waterTop * 0.16, 22 * g.scale + 6));
   const n = wx ? wx.clouds : 5;
   const wind = wx ? wx.wind * 2.2 : 1;
@@ -150,60 +157,63 @@ const hash = (i: number, k = 1) => {
  * Суцільна снігова хмарність: два ряди пухких хмар, що повільно пливуть.
  * Задній ряд сіріший і повільніший, передній — білий, з тінню знизу; обидва злиті в один контур.
  */
-function drawCloudDeck(ctx: CanvasRenderingContext2D, g: Geo, t: number, bottom: number, grey: number): void {
+function drawCloudDeck(ctx: CanvasRenderingContext2D, g: Geo, t: number, bottom: number, storm: number): void {
   const s = g.scale;
   const R = Math.max(16, g.waterTop * 0.24);
-  const lw = Math.max(1.5, CONFIG.outline.width * s * 0.8);
   const wind = wx ? 0.6 + wx.wind : 1;
+  // Три ряди пухких хмар без контуру: кожен трохи світліший й нижчий, тож переходи м'які.
   const rows = [
-    { y: bottom - R * 0.35, v: 3.5, base: '#D9E1EA', shade: '#B3C0CF', k: 1.25, seed: 2 },
-    { y: bottom, v: 6, base: '#F5F8FB', shade: '#CCD8E5', k: 1, seed: 1 },
+    { y: bottom - R * 0.7, v: 2.5, base: '#BCC5CF', k: 1.35, seed: 3 },
+    { y: bottom - R * 0.3, v: 3.8, base: '#CED6DE', k: 1.2, seed: 2 },
+    { y: bottom, v: 5.5, base: '#DFE5EB', k: 1, seed: 1 },
   ];
   for (const row of rows) {
     const step = R * 1.45 * row.k;
     const n = Math.ceil((g.w + R * 4) / step) + 1;
     const span = n * step;
     const off = t * row.v * s * wind;
-    const shape = () => {
+    const puffs: [number, number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      const x = ((((i * step + off) % span) + span) % span) - R * 2;
+      const r = R * row.k * (0.7 + 0.5 * hash(i, row.seed));
+      const cy = row.y - r * 0.55 + (hash(i, row.seed + 5) - 0.5) * R * 0.22;
+      puffs.push([x, cy, r]);
+    }
+    const shape = (grow: number) => {
       ctx.beginPath();
       ctx.rect(-20, -20, g.w + 40, row.y - R * 0.45 + 20);
-      for (let i = 0; i < n; i++) {
-        const x = ((((i * step + off) % span) + span) % span) - R * 2;
-        const r = R * row.k * (0.7 + 0.5 * hash(i, row.seed));
-        const cy = row.y - r * 0.55 + (hash(i, row.seed + 5) - 0.5) * R * 0.22;
-        ctx.moveTo(x + r, cy);
-        ctx.arc(x, cy, r, 0, Math.PI * 2);
+      for (const [x, cy, r] of puffs) {
+        ctx.moveTo(x + r + grow, cy);
+        ctx.arc(x, cy, r + grow, 0, Math.PI * 2);
       }
     };
-    shape();
-    ctx.strokeStyle = CONFIG.outline.color;
-    ctx.lineWidth = lw * 2;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-    const base = grey > 0 ? mix(row.base, '#8E99A8', grey) : row.base;
-    const shade = grey > 0 ? mix(row.shade, '#6F7C8E', grey) : row.shade;
-    const gr = ctx.createLinearGradient(0, row.y - R * 1.3, 0, row.y + R * 0.1);
-    gr.addColorStop(0, base);
-    gr.addColorStop(0.55, base);
-    gr.addColorStop(1, shade);
+    const base = mix(row.base, '#76818F', storm * 0.8);
+    // Розмитий край: кілька напівпрозорих «ореолів» трохи ширших за хмару.
+    ctx.fillStyle = base;
+    for (const [grow, a] of [[R * 0.22, 0.18], [R * 0.11, 0.3]] as const) {
+      ctx.globalAlpha = a;
+      shape(grow);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    shape(0);
+    const gr = ctx.createLinearGradient(0, row.y - R * 1.4, 0, row.y + R * 0.1);
+    gr.addColorStop(0, mix(row.base, '#FFFFFF', 0.25));
+    gr.addColorStop(0.6, base);
+    gr.addColorStop(1, mix(base, '#9AA6B4', 0.35));
     ctx.fillStyle = gr;
     ctx.fill();
-    // Світлі відблиски на маківках пуфів переднього ряду.
-    if (row.seed === 1) {
-      ctx.save();
-      shape();
-      ctx.clip();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-      for (let i = 0; i < n; i++) {
-        const x = ((((i * step + off) % span) + span) % span) - R * 2;
-        const r = R * (0.7 + 0.5 * hash(i, 1));
-        const cy = row.y - r * 0.55 + (hash(i, 6) - 0.5) * R * 0.22;
-        ctx.beginPath();
-        ctx.ellipse(x - r * 0.25, cy - r * 0.45, r * 0.32, r * 0.12, -0.25, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
+    // Світлі маківки пуфів.
+    ctx.save();
+    shape(0);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    for (const [x, cy, r] of puffs) {
+      ctx.beginPath();
+      ctx.ellipse(x - r * 0.2, cy - r * 0.5, r * 0.45, r * 0.18, -0.2, 0, Math.PI * 2);
+      ctx.fill();
     }
+    ctx.restore();
   }
 }
 
