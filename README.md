@@ -122,8 +122,8 @@ and fairy lights on the seaweed. `?holiday=0` or `?holiday=1` switches it by han
 - **Whales** can be caught only after 3 sharks. Before that a hooked whale rises under the pot and its blowhole spout
   tosses Pip, pot and all, above the sky; 1–2 s later he comes crashing back down (`FISHING.power`).
 - **Catch log** (top right) covers the last 24 hours and is kept in the browser between visits (`GOLDEN.logWindowHours`).
-- **Megalodon:** a transaction of $100k+ (no lowered thresholds). A huge shark almost as wide as the screen glides
-  through the far background, behind the haze: it crosses in 18 s and comes back. At most once every 90 s (`CONFIG.MEGALODON`).
+- **Megalodon:** a transaction of $100k+ (no lowered thresholds). An ancient scarred monster almost as wide as the screen
+  (torn fins, open wounds, rows of teeth, old hooks in its lip) glides through the far background, behind the haze: it crosses in 18 s and comes back. At most once every 90 s (`CONFIG.MEGALODON`).
 - **Far plane:** when the ocean is nearly full, new creatures swim by further back, smaller and hazier (`CONFIG.FAR`).
 - Fry swim in schools of 3 to 14, depending on how many fish there are (`BEHAVIOR.school`).
 
