@@ -116,8 +116,8 @@ export function drawSky(ctx: CanvasRenderingContext2D, g: Geo, t: number): void 
     // Суцільно затягнуте небо: жодного синього — лише сірі снігові хмари, світлішають до обрію.
     const storm = Math.max(0, (wx?.gloom ?? 0) - 0.5) * 2;
     const oc = ctx.createLinearGradient(0, 0, 0, g.waterTop + 12);
-    oc.addColorStop(0, mix('#C4CCD5', '#7D8896', storm));
-    oc.addColorStop(1, mix('#E4E9EE', '#A9B2BD', storm));
+    oc.addColorStop(0, mix('#98A2AE', '#6B7684', storm));
+    oc.addColorStop(1, mix('#BAC2CB', '#949EAA', storm));
     ctx.fillStyle = oc;
     ctx.fillRect(0, 0, g.w, g.waterTop + 12);
     drawCloudDeck(ctx, g, t, deck, storm);
@@ -163,9 +163,9 @@ function drawCloudDeck(ctx: CanvasRenderingContext2D, g: Geo, t: number, bottom:
   const wind = wx ? 0.6 + wx.wind : 1;
   // Три ряди пухких хмар без контуру: кожен трохи світліший й нижчий, тож переходи м'які.
   const rows = [
-    { y: bottom - R * 0.7, v: 2.5, base: '#BCC5CF', k: 1.35, seed: 3 },
-    { y: bottom - R * 0.3, v: 3.8, base: '#CED6DE', k: 1.2, seed: 2 },
-    { y: bottom, v: 5.5, base: '#DFE5EB', k: 1, seed: 1 },
+    { y: bottom - R * 0.7, v: 2.5, base: '#8A95A2', k: 1.35, seed: 3 },
+    { y: bottom - R * 0.3, v: 3.8, base: '#9DA7B3', k: 1.2, seed: 2 },
+    { y: bottom, v: 5.5, base: '#B0B9C3', k: 1, seed: 1 },
   ];
   for (const row of rows) {
     const step = R * 1.45 * row.k;
@@ -198,7 +198,7 @@ function drawCloudDeck(ctx: CanvasRenderingContext2D, g: Geo, t: number, bottom:
     ctx.globalAlpha = 1;
     shape(0);
     const gr = ctx.createLinearGradient(0, row.y - R * 1.4, 0, row.y + R * 0.1);
-    gr.addColorStop(0, mix(row.base, '#FFFFFF', 0.25));
+    gr.addColorStop(0, mix(row.base, '#FFFFFF', 0.12));
     gr.addColorStop(0.6, base);
     gr.addColorStop(1, mix(base, '#9AA6B4', 0.35));
     ctx.fillStyle = gr;
@@ -207,7 +207,7 @@ function drawCloudDeck(ctx: CanvasRenderingContext2D, g: Geo, t: number, bottom:
     ctx.save();
     shape(0);
     ctx.clip();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
     for (const [x, cy, r] of puffs) {
       ctx.beginPath();
       ctx.ellipse(x - r * 0.2, cy - r * 0.5, r * 0.45, r * 0.18, -0.2, 0, Math.PI * 2);
