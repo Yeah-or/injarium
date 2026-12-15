@@ -138,6 +138,8 @@ export type LiveStatus = 'connecting' | 'live' | 'failed';
 
 export class LiveStream {
   status: LiveStatus = 'connecting';
+  /** Зміна ціни INJ за 24 год, % (з найбільшого за обсягом ринку INJ/стейблкоїн); null — ще невідомо. */
+  injChange: number | null = null;
   /** Викликається один раз, коли живий потік не вдалося підняти (тоді вмикається демо). */
   onFail: (why: string) => void = () => {};
   /** Скільки транзакцій-риб прийшло (після фільтра) — для статистики. */
@@ -250,7 +252,17 @@ export class LiveStream {
   private async loadPrices(): Promise<void> {
     const r = await fetch(`${this.ep.indexer}/api/chronos/v1/spot/market_summary_all?resolution=24h`);
     if (!r.ok) throw new Error(`chronos ${r.status}`);
-    const rows = (await r.json()) as { marketId: string; price: number; volume: number }[];
+    const rows = (await r.json()) as { marketId: string; price: number; volume: number; change?: number }[];
+    // Для погоди: як змінилася ціна INJ за добу.
+    let injVol = -1;
+    for (const row of rows) {
+      const m = this.markets.get(row.marketId);
+      if (!m || m.baseSymbol.toUpperCase() !== 'INJ' || !L.stables.includes(m.quoteSymbol.toUpperCase())) continue;
+      if (typeof row.change === 'number' && Number.isFinite(row.change) && row.volume > injVol) {
+        injVol = row.volume;
+        this.injChange = row.change;
+      }
+    }
     const best = new Map<string, { usd: number; vol: number }>();
     const consider = (pass: 'stable' | 'inj') => {
       for (const row of rows) {

@@ -324,6 +324,22 @@ export const CONFIG = {
   },
 
   /** Масштаб сцени: розміри в config задані для екрана ~1400×900. */
+  /**
+   * Погода — за зміною ціни INJ за 24 год (%): ясно від clearAt, опади нижче precipAt, шторм від stormAt.
+   * easeSec — як плавно змінюється (ціна наживо оновлюється раз на LIVE.priceRefreshSec); demoCycleSec — період у демо.
+   * Свята: з holidayFrom грудня до holidayTo січня — сніжок (щонайменше holidaySnow), ялинка, шапка Pip.
+   */
+  WEATHER: {
+    clearAt: 5,
+    precipAt: -5,
+    stormAt: -10,
+    easeSec: 6,
+    demoCycleSec: 150,
+    holidayFrom: 1,
+    holidayTo: 15,
+    holidaySnow: 0.3,
+  },
+
   SCALE: { refWidth: 1700, refHeight: 1100, min: 0.4, max: 1.2 },
 
   /** Живий потік Injective (Indexer API, mainnet). Адреси перевірені в мережі та в коді самих платформ. */

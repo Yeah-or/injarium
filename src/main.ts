@@ -7,7 +7,8 @@ import { Fisher } from './fishing';
 import { fx } from './fx';
 import { findBeauty } from './beauty';
 import { Megalodon } from './megalodon';
-import { boatScale, drawBoat, drawLand, drawLineAndHook, drawPipFree, drawSky, drawWater, makeGeo, type BoatPoints, type Geo } from './scene';
+import { boatScale, drawBoat, drawLand, drawLineAndHook, drawPipFree, drawPrecip, drawSky, drawWater, makeGeo, setWeather, type BoatPoints, type Geo } from './scene';
+import { Weather } from './weather';
 import { loadSprites } from './sprites';
 import { formatUsd, initCatchUi } from './ui';
 import { initLangSwitch, onLangChange, t as tr } from './i18n';
@@ -27,6 +28,7 @@ const goldEvery = Number(params.get('gold')) || CONFIG.DEMO.goldenEverySec;
 const canvas = document.getElementById('ocean') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
 const demoBadge = document.getElementById('demo-badge')!;
+const wxBadge = document.getElementById('weather')!;
 const fpsEl = document.getElementById('fps')!;
 const whaleBanner = document.getElementById('whale-banner')!;
 
@@ -172,7 +174,35 @@ function renderBadge(): void {
 }
 onLangChange(renderBadge);
 
+// ---------- Погода (за зміною ціни INJ за 24 год) ----------
+
+const weather = new Weather(params.has('demo') || stress);
+setWeather(weather);
+const WX_ICON = { clear: '☀️', light: '⛅', cloudy: '☁️', precip: '🌧️', storm: '⛈️' } as const;
+let wxShown = '';
+function renderWeather(): void {
+  const c = weather.change;
+  if (c === null) {
+    wxBadge.hidden = true;
+    return;
+  }
+  const sky = weather.sky;
+  const icon = sky === 'precip' && weather.snow ? '🌨️' : WX_ICON[sky];
+  const pct = `${c > 0 ? '+' : c < 0 ? '−' : ''}${Math.abs(c).toFixed(1)}%`;
+  const text = `${icon} ${tr('wx.label', { pct })}`;
+  if (text === wxShown && !wxBadge.hidden) return;
+  wxShown = text;
+  wxBadge.hidden = false;
+  wxBadge.textContent = text;
+  wxBadge.title = tr('wx.title');
+}
+onLangChange(() => {
+  wxShown = '';
+  renderWeather();
+});
+
 function startDemo(why?: string): void {
+  weather.demo = true;
   stream = new DemoStream(stress ? 4 : 1, goldEvery);
   badgeMode = { live: false, why };
   renderBadge();
@@ -274,6 +304,10 @@ function tick(dt: number): void {
   fisher.update(dt, g, pts, t);
   ocean.update(dt, g);
   mega.update(dt);
+  const lv = (window as unknown as { live?: { injChange: number | null } }).live;
+  if (lv) weather.setChange(lv.injChange);
+  weather.update(dt);
+  renderWeather();
   fx.surface = g.waterTop;
   fx.update(dt);
 
@@ -301,6 +335,7 @@ function tick(dt: number): void {
   // Риба, що летить у човен, і Pip поза човном — поверх човна.
   for (const f of front) if (f.caught) f.draw(ctx, g);
   if (fisher.boat.pipOut) drawPipFree(ctx, g, fisher.pipPos, fisher.pipRot, fisher.boat.mood, t, fisher.phase === 'swim');
+  drawPrecip(ctx, g, t);
 
   tooltip.update(g);
   workMs += performance.now() - t0;
@@ -321,6 +356,6 @@ fpsEl.hidden = !showFps;
 requestAnimationFrame(frame);
 
 // Для налагодження з консолі браузера.
-Object.assign(window, { ocean, fisher, fx, tick, findBeauty, mega, setQuality });
+Object.assign(window, { ocean, fisher, fx, tick, findBeauty, mega, setQuality, weather });
 // ?mega=1 — мегалодон одразу після старту (для перевірки).
 if (params.has('mega')) mega.trigger({ ...randomTx('whale'), usd: 250_000 });

@@ -18,6 +18,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #123F72; }
   background: #FAC775; color: #412402; border: 1.5px solid #111;
 }
 #hud .badge.live { background: #C9F7DA; color: #0B3D1E; }
+#hud .badge.wx { background: #EAF3FB; color: #1E3550; pointer-events: auto; cursor: help; white-space: nowrap; }
 #hud .badge.live::before {
   content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%;
   background: #1FBF5C; vertical-align: 1px; animation: livePulse 1.6s ease-in-out infinite;

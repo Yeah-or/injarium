@@ -1,7 +1,22 @@
 import { CONFIG } from './config';
 import { drawSprite, sprite } from './sprites';
+import type { Weather } from './weather';
 
 const C = CONFIG.colors;
+
+/** Погода й свята: задає main.ts. Без неї сцена звичайна. */
+let wx: Weather | null = null;
+export function setWeather(w: Weather): void {
+  wx = w;
+}
+const festive = () => !!wx?.holiday;
+
+/** Змішати два кольори #RRGGBB, k = 0..1. */
+function mix(a: string, b: string, k: number): string {
+  const p = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
+  const ch = (i: number) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * k);
+  return `rgb(${ch(0)}, ${ch(1)}, ${ch(2)})`;
+}
 
 /** Геометрія сцени для поточного розміру екрана. */
 export interface Geo {
@@ -34,20 +49,22 @@ function outline(ctx: CanvasRenderingContext2D, scale: number, k = 1): void {
 
 /** Висота поверхні води в точці x. */
 export function surfaceY(g: Geo, x: number, t: number): number {
-  return g.waterTop + Math.sin(x * 0.018 + t * 1.4) * 3 * g.scale + Math.sin(x * 0.007 - t * 0.8) * 2 * g.scale;
+  const k = wx?.waves ?? 1;
+  return g.waterTop + (Math.sin(x * 0.018 + t * 1.4) * 3 * g.scale + Math.sin(x * 0.007 - t * 0.8) * 2 * g.scale) * k;
 }
 
 // ---------- Небо й суша ----------
 
 /** Пухкі хмарки: x — частка ширини, y — частка висоти неба, k — розмір, v — швидкість дрейфу. */
-const clouds = Array.from({ length: 5 }, (_, i) => ({
-  x: (i + Math.random() * 0.6) / 5,
-  y: 0.18 + Math.random() * 0.4,
+const clouds = Array.from({ length: 14 }, (_, i) => ({
+  // Перші п'ять рівномірно по небу; решта додаються, коли хмарніє.
+  x: i < 5 ? (i + Math.random() * 0.6) / 5 : Math.random(),
+  y: 0.14 + Math.random() * 0.46,
   k: 0.7 + Math.random() * 0.6,
   v: 0.004 + Math.random() * 0.006,
 }));
 
-function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, scale: number): void {
+function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, scale: number, grey = 0): void {
   // Хмара — це злиття кругленьких «пуфів» і пласкої основи. Малюємо їх одним контуром:
   // спершу товста чорна обвідка всіх частин, потім біла заливка поверх — внутрішні лінії зникають,
   // лишається один гладкий зовнішній контур без гачків на стиках.
@@ -71,7 +88,7 @@ function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, r: numbe
   ctx.lineWidth = lw * 2;
   ctx.lineJoin = 'round';
   ctx.stroke();
-  ctx.fillStyle = C.cloud;
+  ctx.fillStyle = grey > 0 ? mix(C.cloud, '#8E99A8', grey) : C.cloud;
   ctx.fill();
   // М'яка тінь знизу, обрізана по формі хмари.
   ctx.save();
@@ -79,8 +96,9 @@ function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, r: numbe
   ctx.clip();
   const sh = ctx.createLinearGradient(0, y + r * 0.1, 0, y + r * 0.72);
   sh.addColorStop(0, 'rgba(214, 230, 247, 0)');
-  sh.addColorStop(0.45, C.cloudShade);
-  sh.addColorStop(1, C.cloudShade);
+  const shade = grey > 0 ? mix(C.cloudShade, '#6F7C8E', grey) : C.cloudShade;
+  sh.addColorStop(0.45, shade);
+  sh.addColorStop(1, shade);
   ctx.fillStyle = sh;
   ctx.fillRect(x - r * 2, y + r * 0.1, r * 4, r);
   // Відблиск на верхньому пуфі.
@@ -92,16 +110,88 @@ function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, r: numbe
 }
 
 export function drawSky(ctx: CanvasRenderingContext2D, g: Geo, t: number): void {
+  const grey = wx?.grey ?? 0;
   const grad = ctx.createLinearGradient(0, 0, 0, g.waterTop + 12);
-  grad.addColorStop(0, C.sky);
-  grad.addColorStop(1, C.skyHorizon);
+  grad.addColorStop(0, grey > 0 ? mix(C.sky, '#6E7F95', grey * 0.8) : C.sky);
+  grad.addColorStop(1, grey > 0 ? mix(C.skyHorizon, '#C3CCD6', grey) : C.skyHorizon);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, g.w, g.waterTop + 12);
   const r = Math.max(8, Math.min(g.waterTop * 0.16, 22 * g.scale + 6));
-  for (const c of clouds) {
+  const n = wx ? wx.clouds : 5;
+  const wind = wx ? wx.wind * 2.2 : 1;
+  for (let i = 0; i < Math.min(n, clouds.length); i++) {
+    const c = clouds[i];
     const span = g.w + r * 6;
-    const x = ((((c.x + t * c.v) % 1) + 1) % 1) * span - r * 3;
-    drawCloud(ctx, x, c.y * g.waterTop, r * c.k, g.scale);
+    const x = ((((c.x + t * c.v * wind) % 1) + 1) % 1) * span - r * 3;
+    drawCloud(ctx, x, c.y * g.waterTop, r * c.k, g.scale, grey);
+  }
+}
+
+/** Сніжинки й краплі: частки ширини/висоти, розмір, швидкість, фаза. */
+const flakes = Array.from({ length: 220 }, () => ({
+  x: Math.random(),
+  y: Math.random(),
+  r: 0.8 + Math.random() * 1.6,
+  v: 0.7 + Math.random() * 0.6,
+  p: Math.random() * Math.PI * 2,
+}));
+
+/** Опади над водою (сніг чи дощ) і спалах блискавки. Малюється поверх сцени. */
+export function drawPrecip(ctx: CanvasRenderingContext2D, g: Geo, t: number): void {
+  if (!wx) return;
+  const s = g.scale;
+  const n = Math.round(flakes.length * wx.precip);
+  const bottom = g.waterTop + 4 * s;
+  const wind = wx.wind;
+  if (n > 0) {
+    if (wx.snow) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      for (let i = 0; i < n; i++) {
+        const f = flakes[i];
+        // Спокійно падає й гойдається; у шторм летить косо й швидше.
+        const fall = (18 + 40 * wx.gloom) * f.v * s;
+        const y = (((f.y * (bottom + 20) + t * fall) % (bottom + 20)) + bottom + 20) % (bottom + 20) - 20;
+        const x = ((((f.x * g.w + y * wind * 0.6 + Math.sin(t * 0.8 + f.p) * 10 * s) % g.w) + g.w) % g.w);
+        ctx.beginPath();
+        ctx.arc(x, y, f.r * s + 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.strokeStyle = 'rgba(220, 235, 250, 0.55)';
+      ctx.lineWidth = Math.max(1, 1.2 * s);
+      ctx.lineCap = 'round';
+      for (let i = 0; i < n; i++) {
+        const f = flakes[i];
+        const fall = 420 * f.v * s;
+        const y = (((f.y * (bottom + 30) + t * fall) % (bottom + 30)) + bottom + 30) % (bottom + 30) - 30;
+        const x = ((((f.x * g.w + y * wind) % g.w) + g.w) % g.w);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - wind * 8 * s, y - 12 * s);
+        ctx.stroke();
+      }
+    }
+  }
+  if (wx.flash > 0) {
+    // Блискавка: ламана лінія з хмари донизу й спалах усього неба.
+    ctx.fillStyle = `rgba(255, 255, 255, ${wx.flash * 0.35})`;
+    ctx.fillRect(0, 0, g.w, g.h);
+    if (wx.flash > 0.6) {
+      const seed = Math.floor(t * 0.37) * 7.3;
+      let x = g.w * (0.2 + ((seed * 13) % 60) / 100);
+      let y = g.waterTop * 0.25;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      for (let i = 1; i <= 6; i++) {
+        x += Math.sin(seed + i * 2.1) * 12 * s;
+        y = g.waterTop * 0.25 + (g.waterTop * 0.75 * i) / 6;
+        ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(255, 250, 210, ${wx.flash})`;
+      ctx.lineWidth = Math.max(2, 3 * s);
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
   }
 }
 
@@ -159,6 +249,32 @@ export function drawLand(ctx: CanvasRenderingContext2D, g: Geo, t: number): void
   mound();
   outline(ctx, s, 1.1);
 
+  if (festive()) {
+    // Снігова шапка на острівці: хвиляста нижня межа, легкий синюватий відтінок знизу.
+    const cap = () => {
+      ctx.beginPath();
+      ctx.moveTo(cx - W * 0.86, top - H * 0.18);
+      ctx.bezierCurveTo(cx - W * 0.7, top - H * 0.62, cx - W * 0.4, top - H * 1.04, cx, top - H * 1.04);
+      ctx.bezierCurveTo(cx + W * 0.4, top - H * 1.04, cx + W * 0.7, top - H * 0.62, cx + W * 0.86, top - H * 0.18);
+      const bumps = 7;
+      for (let i = bumps; i >= 0; i--) {
+        const u = i / bumps;
+        const x = cx - W * 0.86 + u * W * 1.72;
+        const y = top - H * (0.2 + 0.32 * Math.sin(u * Math.PI)) + (i % 2 ? 3.2 : -1) * s;
+        ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    };
+    cap();
+    const sg = ctx.createLinearGradient(0, top - H, 0, top - H * 0.2);
+    sg.addColorStop(0, '#FFFFFF');
+    sg.addColorStop(1, '#DCE9F5');
+    ctx.fillStyle = sg;
+    ctx.lineJoin = 'round';
+    ctx.fill();
+    outline(ctx, s, 0.8);
+  }
+
   // Мушля, зірочка й камінчик.
   drawStar(ctx, cx + W * 0.5, top - H * 0.32, 5 * s, s);
   drawShell(ctx, cx - W * 0.55, top - H * 0.25, 4 * s, s);
@@ -205,7 +321,120 @@ export function drawLand(ctx: CanvasRenderingContext2D, g: Geo, t: number): void
   ctx.rotate(sway);
   drawLeaf(ctx, 0, 0, 30 * s, -1, s);
   drawLeaf(ctx, 0, 0, 36 * s, 1, s);
+  if (festive()) decorateLeaves(ctx, s, t);
   ctx.restore();
+  if (festive()) {
+    // Гірлянда спіраллю вздовж стебла: вогники мерехтять по черзі.
+    const pt = (u: number) => {
+      const m = 1 - u;
+      const x0 = bx, y0 = by + 2 * s, x1 = bx - len * 0.05, y1 = by - len * 0.45, x2 = bx + len * 0.28, y2 = by - len * 0.6;
+      return {
+        x: m * m * m * x0 + 3 * m * m * u * x1 + 3 * m * u * u * x2 + u * u * u * tipX,
+        y: m * m * m * y0 + 3 * m * m * u * y1 + 3 * m * u * u * y2 + u * u * u * tipY,
+      };
+    };
+    ctx.strokeStyle = 'rgba(20, 30, 20, 0.85)';
+    ctx.lineWidth = Math.max(0.8, 1 * s);
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const u = 0.08 + (i / 40) * 0.84;
+      const p = pt(u);
+      const x = p.x + Math.sin(u * Math.PI * 7) * 5.5 * s;
+      if (i === 0) ctx.moveTo(x, p.y);
+      else ctx.lineTo(x, p.y);
+    }
+    ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const u = 0.12 + (i / 7) * 0.78;
+      const p = pt(u);
+      const x = p.x + Math.sin(u * Math.PI * 7) * 5.5 * s;
+      bulb(ctx, x, p.y, 2.3 * s, i, t);
+    }
+    // Золота зірка на верхівці.
+    drawXmasStar(ctx, tipX + Math.sin(sway) * 14 * s, tipY - 17 * s, 7.5 * s, s, t);
+  }
+}
+
+/** Кольори вогників гірлянди. */
+const BULBS = ['#FF4D5E', '#FFD23F', '#4DD0FF', '#7CFF6B', '#FF8AD8'];
+
+/** Вогник гірлянди: світиться по черзі, з ореолом. */
+function bulb(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, i: number, t: number): void {
+  const on = 0.55 + 0.45 * Math.sin(t * 2.4 + i * 1.9);
+  const c = BULBS[i % BULBS.length];
+  ctx.save();
+  ctx.globalAlpha = 0.35 * on;
+  ctx.fillStyle = c;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 0.6 + 0.4 * on;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = Math.max(0.6, r * 0.35);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Новорічна п'ятикутна зірка з відблиском, що ледь пульсує. */
+function drawXmasStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, scale: number, t: number): void {
+  const k = 1 + Math.sin(t * 2) * 0.05;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  ctx.fillStyle = 'rgba(255, 220, 90, 0.3)';
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 ? r * 0.45 : r;
+    ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  const gr = ctx.createLinearGradient(0, -r, 0, r);
+  gr.addColorStop(0, '#FFF3A6');
+  gr.addColorStop(1, '#F5B514');
+  ctx.fillStyle = gr;
+  ctx.fill();
+  ctx.lineJoin = 'round';
+  outline(ctx, scale, 0.7);
+  ctx.restore();
+}
+
+/** Прикраси на листках паростка: кульки, що звисають на ниточках. */
+function decorateLeaves(ctx: CanvasRenderingContext2D, s: number, t: number): void {
+  // Кульки на ниточках: гойдаються.
+  for (const [dir, u, c] of [[-1, 0.62, '#FF4D5E'], [1, 0.5, '#FFD23F'], [1, 0.9, '#4DA8FF'], [-1, 0.95, '#B36BFF']] as const) {
+    const len = (dir < 0 ? 30 : 36) * s;
+    const ax = dir * len * u;
+    const ay = -len * (0.15 + 0.3 * Math.sin(u * Math.PI)) + len * 0.12;
+    const sw = Math.sin(t * 1.6 + u * 5) * 0.2;
+    const sl = 6 * s;
+    const bx = ax + Math.sin(sw) * sl;
+    const by = ay + Math.cos(sw) * sl;
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = Math.max(0.6, 0.7 * s);
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    const r = 3.2 * s;
+    const gr = ctx.createRadialGradient(bx - r * 0.35, by + r - r * 0.35, r * 0.1, bx, by + r, r);
+    gr.addColorStop(0, '#FFFFFF');
+    gr.addColorStop(0.35, c);
+    gr.addColorStop(1, c);
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.arc(bx, by + r, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = Math.max(0.7, 0.9 * s);
+    ctx.stroke();
+  }
 }
 
 /** Морська зірочка. */
@@ -298,12 +527,80 @@ const rays = Array.from({ length: 7 }, (_, i) => ({
   p: Math.random() * Math.PI * 2,
 }));
 /** Водорості на дні: позиція (частка ширини), висота, кількість стебел, відтінок. */
-const weeds = Array.from({ length: 9 }, (_, i) => ({
-  x: (i + 0.15 + Math.random() * 0.7) / 9,
+const weeds = Array.from({ length: 11 }, (_, i) => ({
+  x: (i + 0.15 + Math.random() * 0.7) / 11,
   h: 0.55 + Math.random() * 0.6,
   n: 2 + ((Math.random() * 2) | 0),
   dark: Math.random() < 0.5,
 }));
+
+/** Що лежить на дні: 0 — камінець, 1 — мушля, 2 — зірочка. */
+const bedBits = Array.from({ length: 14 }, (_, i) => ({
+  x: (i + 0.1 + Math.random() * 0.8) / 14,
+  kind: i % 5 === 2 ? 2 : i % 3 === 1 ? 1 : 0,
+  r: 4.5 + Math.random() * 3.5,
+  dy: 5 + Math.random() * 9,
+  alt: Math.random() < 0.5,
+}));
+
+/** Крижинки на поверхні (на свята): позиція, розмір, швидкість дрейфу. */
+const floes = Array.from({ length: 4 }, (_, i) => ({
+  x: (i + 0.3 + Math.random() * 0.4) / 4,
+  k: 0.7 + Math.random() * 0.6,
+  v: (Math.random() < 0.5 ? -1 : 1) * (0.003 + Math.random() * 0.004),
+  p: Math.random() * Math.PI * 2,
+}));
+
+/** Крижина з шапкою снігу, гойдається на хвилях. Не запливає під острів і човен. */
+function drawFloes(ctx: CanvasRenderingContext2D, g: Geo, t: number): void {
+  const s = g.scale;
+  for (const f of floes) {
+    const span = g.w + 120 * s;
+    const x = ((((f.x + t * f.v) % 1) + 1) % 1) * span - 60 * s;
+    const y = surfaceY(g, x, t);
+    const r = 22 * s * f.k;
+    const tilt = Math.sin(t * 1.1 + f.p) * 0.06;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    // Підводна частина — бліда, просвічує крізь воду.
+    ctx.fillStyle = 'rgba(200, 235, 250, 0.35)';
+    ctx.beginPath();
+    ctx.moveTo(-r, 0);
+    ctx.lineTo(-r * 0.6, r * 0.7);
+    ctx.lineTo(r * 0.7, r * 0.6);
+    ctx.lineTo(r * 1.05, 0);
+    ctx.closePath();
+    ctx.fill();
+    // Надводна частина.
+    const top = () => {
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.05, r * 0.08);
+      ctx.lineTo(-r * 0.85, -r * 0.28);
+      ctx.lineTo(r * 0.75, -r * 0.32);
+      ctx.lineTo(r * 1.1, r * 0.08);
+      ctx.closePath();
+    };
+    top();
+    const ig = ctx.createLinearGradient(0, -r * 0.3, 0, r * 0.1);
+    ig.addColorStop(0, '#E8F7FD');
+    ig.addColorStop(1, '#A9DDF2');
+    ctx.fillStyle = ig;
+    ctx.fill();
+    ctx.lineJoin = 'round';
+    outline(ctx, s, 0.6);
+    // Сніг зверху.
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.9, -r * 0.24);
+    ctx.quadraticCurveTo(-r * 0.4, -r * 0.62, 0, -r * 0.4);
+    ctx.quadraticCurveTo(r * 0.4, -r * 0.62, r * 0.78, -r * 0.28);
+    ctx.closePath();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    outline(ctx, s, 0.55);
+    ctx.restore();
+  }
+}
 
 let waterGrad: { key: string; fill: CanvasGradient; sand: CanvasGradient } | null = null;
 
@@ -319,7 +616,7 @@ export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number): voi
   const step = Math.max(8, g.w / 120);
   const x0 = -step;
   const x1 = g.w + step;
-  const sandTop = g.h - Math.max(14, g.waterH * 0.045);
+  const sandTop = g.h - Math.max(18, g.waterH * 0.06);
 
   // Основа: м'який градієнт від світлої поверхні до темної глибини.
   const key = `${g.w}x${g.h}x${g.waterTop}`;
@@ -327,9 +624,9 @@ export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number): voi
     const fill = ctx.createLinearGradient(0, g.waterTop, 0, g.h);
     layers.forEach((c, i) => fill.addColorStop(i / (layers.length - 1), c));
     const sand = ctx.createLinearGradient(0, sandTop - 10 * s, 0, g.h);
-    sand.addColorStop(0, '#3C6E8C');
-    sand.addColorStop(0.35, '#4F7F8E');
-    sand.addColorStop(1, '#35596E');
+    sand.addColorStop(0, '#6E8E8A');
+    sand.addColorStop(0.3, '#8FA48C');
+    sand.addColorStop(1, '#6B7F72');
     waterGrad = { key, fill, sand };
   }
   ctx.beginPath();
@@ -426,20 +723,61 @@ export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number): voi
   ctx.closePath();
   ctx.fillStyle = waterGrad.sand;
   ctx.fill();
+  const sandY = (x: number) => sandTop + Math.sin(x * 0.006 + 1.3) * 6 * s + Math.sin(x * 0.017) * 2.5 * s;
+  // Деталі на піску: брижі, камінці, мушлі й зірочки.
+  ctx.strokeStyle = 'rgba(30, 60, 80, 0.25)';
+  ctx.lineWidth = Math.max(1, 1.2 * s);
   ctx.lineCap = 'round';
+  for (let i = 0; i < Math.round(g.w / 60); i++) {
+    const x = ((i * 0.618) % 1) * g.w;
+    const y = sandY(x) + (6 + ((i * 7) % 8)) * s;
+    ctx.beginPath();
+    ctx.moveTo(x - 9 * s, y);
+    ctx.quadraticCurveTo(x, y - 3 * s, x + 9 * s, y);
+    ctx.stroke();
+  }
+  for (const b of bedBits) {
+    const x = b.x * g.w;
+    const y = sandY(x) + b.dy * s;
+    if (b.kind === 0) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, b.r * s, b.r * 0.62 * s, 0, Math.PI, 0);
+      ctx.closePath();
+      ctx.fillStyle = b.alt ? '#6E7F8C' : '#57707E';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(17,17,17,0.7)';
+      ctx.lineWidth = Math.max(1, 1.4 * s);
+      ctx.stroke();
+    } else if (b.kind === 1) drawShell(ctx, x, y - 2 * s, b.r * 0.8 * s, s);
+    else drawStar(ctx, x, y - 2 * s, b.r * s, s);
+  }
+  ctx.lineCap = 'round';
+  const fest = festive();
   for (const w of weeds) {
     const bx = w.x * g.w;
     const by = sandTop + Math.sin(bx * 0.006 + 1.3) * 6 * s + 4 * s;
     for (let j = 0; j < w.n; j++) {
-      const hh = w.h * (1 - j * 0.22) * 46 * s;
+      const hh = w.h * (1 - j * 0.22) * 70 * s;
       const ox = (j - (w.n - 1) / 2) * 6 * s;
       const sw = Math.sin(t * 0.9 + w.x * 9 + j) * 7 * s;
+      const p0x = bx + ox, p1x = bx + ox + sw * 0.4 - 5 * s, p2x = bx + ox + sw * 0.8 + 5 * s, p3x = bx + ox + sw;
+      const p1y = by - hh * 0.35, p2y = by - hh * 0.7, p3y = by - hh;
       ctx.beginPath();
-      ctx.moveTo(bx + ox, by);
-      ctx.bezierCurveTo(bx + ox + sw * 0.4 - 5 * s, by - hh * 0.35, bx + ox + sw * 0.8 + 5 * s, by - hh * 0.7, bx + ox + sw, by - hh);
-      ctx.strokeStyle = w.dark ? 'rgba(24, 92, 84, 0.75)' : 'rgba(40, 128, 104, 0.7)';
+      ctx.moveTo(p0x, by);
+      ctx.bezierCurveTo(p1x, p1y, p2x, p2y, p3x, p3y);
+      ctx.strokeStyle = w.dark ? 'rgba(24, 92, 84, 0.85)' : 'rgba(40, 128, 104, 0.8)';
       ctx.lineWidth = Math.max(2, 3.4 * s);
       ctx.stroke();
+      if (fest && j === 0) {
+        // Гірлянда обвиває водорість: вогники по черзі вздовж стебла.
+        for (let k = 0; k < 5; k++) {
+          const u = 0.15 + k * 0.19;
+          const m = 1 - u;
+          const x = m * m * m * p0x + 3 * m * m * u * p1x + 3 * m * u * u * p2x + u * u * u * p3x + (k % 2 ? 3 : -3) * s;
+          const y = m * m * m * by + 3 * m * m * u * p1y + 3 * m * u * u * p2y + u * u * u * p3y;
+          bulb(ctx, x, y, 2.4 * s, k + Math.round(w.x * 10), t);
+        }
+      }
     }
   }
 
@@ -456,6 +794,19 @@ export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number): voi
   }
   ctx.globalAlpha = 1;
 
+  // Похмура погода приглушує воду.
+  const dim = wx ? Math.max(0, wx.gloom - 0.3) * 0.28 : 0;
+  if (dim > 0.005) {
+    ctx.beginPath();
+    ctx.moveTo(x0, surfaceY(g, x0, t));
+    for (let x = x0 + step; x <= x1; x += step) ctx.lineTo(x, surfaceY(g, x, t));
+    ctx.lineTo(x1, g.h);
+    ctx.lineTo(x0, g.h);
+    ctx.closePath();
+    ctx.fillStyle = `rgba(14, 24, 44, ${dim})`;
+    ctx.fill();
+  }
+
   // Світла лінія поверхні.
   ctx.beginPath();
   ctx.moveTo(x0, surfaceY(g, x0, t));
@@ -464,6 +815,7 @@ export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number): voi
   ctx.lineWidth = Math.max(2, 3 * g.scale);
   ctx.lineJoin = 'round';
   ctx.stroke();
+  if (festive()) drawFloes(ctx, g, t);
 }
 
 // ---------- Човен і Pip ----------
@@ -492,6 +844,126 @@ export function drawPip(
   mood: PipMood = 'normal',
   /** Ручки й ніжки (видно, коли Pip поза горщиком): arm — наскільки підняті ручки (рад), leg — розмах ніжок. */
   limbs?: { arm: number; armR?: number; leg: number },
+): void {
+  if (!festive()) {
+    drawPipBody(ctx, h, scale, t, mood, limbs, false);
+    return;
+  }
+  // На свята: Pip у червоній шапці з білим хутром і помпоном, паросток визирає з маківки шапки.
+  drawPipBody(ctx, h, scale, t, mood, limbs, true);
+  drawSantaHat(ctx, h, scale, t);
+  pipSprout(ctx, h, scale, t, -h * 0.6, -h * 0.76);
+}
+
+/** Стебло й листочки Pip від base до top (y у локальних координатах). */
+function pipSprout(ctx: CanvasRenderingContext2D, h: number, scale: number, t: number, base: number, top: number): void {
+  const w = h;
+  const lw = Math.max(1.5, CONFIG.outline.width * scale * 1.15);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, base);
+  ctx.lineTo(0, top);
+  ctx.strokeStyle = CONFIG.outline.color;
+  ctx.lineWidth = w * 0.1 + lw;
+  ctx.stroke();
+  ctx.strokeStyle = C.pipStem;
+  ctx.lineWidth = w * 0.1 - lw * 0.3;
+  ctx.stroke();
+  const sway = Math.sin(t * 2.2) * 0.07;
+  ctx.save();
+  ctx.translate(0, top);
+  ctx.rotate(sway);
+  drawLeaf(ctx, 0, 0, h * 0.4, -1, scale);
+  drawLeaf(ctx, 0, 0, h * 0.48, 1, scale);
+  ctx.restore();
+}
+
+/** Шапка Діда Мороза: м'який червоний ковпак, що звисає набік, пухнасте хутро й помпон. */
+function drawSantaHat(ctx: CanvasRenderingContext2D, h: number, scale: number, t: number): void {
+  const w = h;
+  const swing = Math.sin(t * 1.8) * 0.06;
+  // Кінчик ковпака з помпоном звисає праворуч і трохи гойдається.
+  const tipX = w * (0.5 + swing * 0.5);
+  const tipY = -h * (0.46 - swing);
+  const cone = () => {
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.38, -h * 0.3);
+    ctx.bezierCurveTo(-w * 0.36, -h * 0.62, -w * 0.12, -h * 0.74, w * 0.08, -h * 0.72);
+    ctx.bezierCurveTo(w * 0.3, -h * 0.7, w * 0.44, -h * 0.62, tipX, tipY);
+    ctx.bezierCurveTo(w * 0.4, -h * 0.5, w * 0.36, -h * 0.42, w * 0.38, -h * 0.3);
+    ctx.closePath();
+  };
+  cone();
+  const gr = ctx.createLinearGradient(-w * 0.3, -h * 0.72, w * 0.35, -h * 0.3);
+  gr.addColorStop(0, '#FF5A5A');
+  gr.addColorStop(1, '#C81E2E');
+  ctx.fillStyle = gr;
+  ctx.fill();
+  // Складка й тінь на ковпаку.
+  ctx.save();
+  cone();
+  ctx.clip();
+  ctx.fillStyle = 'rgba(110, 0, 20, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.3, -h * 0.5, w * 0.16, h * 0.2, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(-w * 0.14, -h * 0.6, w * 0.1, h * 0.05, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  cone();
+  ctx.lineJoin = 'round';
+  outline(ctx, scale, 1.05);
+
+  // Пухнаста хутряна облямівка: ряд кругляшів, обведений одним контуром.
+  const fur = () => {
+    ctx.beginPath();
+    const n = 7;
+    for (let i = 0; i <= n; i++) {
+      const u = i / n;
+      const x = -w * 0.46 + u * w * 0.92;
+      const y = -h * 0.29 - Math.sin(u * Math.PI) * h * 0.035;
+      const r = h * 0.075;
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+    }
+    ctx.roundRect(-w * 0.46, -h * 0.35, w * 0.92, h * 0.12, h * 0.06);
+  };
+  const lw = Math.max(1.5, CONFIG.outline.width * scale * 1.05);
+  fur();
+  ctx.strokeStyle = CONFIG.outline.color;
+  ctx.lineWidth = lw * 2;
+  ctx.stroke();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.save();
+  fur();
+  ctx.clip();
+  ctx.fillStyle = '#DDE7F0';
+  ctx.fillRect(-w * 0.6, -h * 0.27, w * 1.2, h * 0.1);
+  ctx.restore();
+
+  // Помпон.
+  const pr = h * 0.1;
+  ctx.beginPath();
+  ctx.arc(tipX, tipY + pr * 0.4, pr, 0, Math.PI * 2);
+  const pg = ctx.createRadialGradient(tipX - pr * 0.4, tipY, pr * 0.1, tipX, tipY + pr * 0.4, pr);
+  pg.addColorStop(0, '#FFFFFF');
+  pg.addColorStop(1, '#DDE7F0');
+  ctx.fillStyle = pg;
+  ctx.fill();
+  outline(ctx, scale, 1);
+}
+
+function drawPipBody(
+  ctx: CanvasRenderingContext2D,
+  h: number,
+  scale: number,
+  t: number,
+  mood: PipMood,
+  limbs: { arm: number; armR?: number; leg: number } | undefined,
+  noSprout: boolean,
 ): void {
   const w = h * 1.0;
   const lw = Math.max(1.5, CONFIG.outline.width * scale * 1.15);
@@ -525,8 +997,9 @@ export function drawPip(
     }
   }
 
-  // Коротке стебло: чорний контур, усередині зелене.
+  // Коротке стебло: чорний контур, усередині зелене (у шапці його малюємо окремо — поверх неї).
   const stemTop = -h * 0.57;
+  if (!noSprout) {
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(0, -h * 0.46);
@@ -546,6 +1019,7 @@ export function drawPip(
   drawLeaf(ctx, 0, 0, h * 0.4, -1, scale);
   drawLeaf(ctx, 0, 0, h * 0.48, 1, scale);
   ctx.restore();
+  }
 
   // Тіло.
   pipBodyPath(ctx, w, h);

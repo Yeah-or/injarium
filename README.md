@@ -90,6 +90,27 @@ Server addresses come from the official `@injectivelabs/networks`.
 - **Fallback demo:** if the API is down or the stream goes silent, the site switches to the demo with a yellow "demo"
   badge. Live, a green "live" badge is shown. In the demo, amounts are made up and there are no links.
 
+## Weather and holidays
+
+The weather follows the 24-hour INJ price change (`change` from the Indexer's
+`/api/chronos/v1/spot/market_summary_all?resolution=24h`, the INJ/stablecoin market with the largest volume,
+refreshed every minute):
+
+| INJ over 24h | Weather |
+|---|---|
+| +5% or more | clear sky |
+| 0…+5% | light clouds |
+| 0…−5% | cloudy |
+| −5…−10% | snow (in winter) or rain, higher waves |
+| −10% or less | storm with lightning |
+
+The chip next to the title shows the current change. In the demo the weather cycles through every state;
+`?weather=-12` pins a value for testing.
+
+From December 1 to January 15 the ocean is festive: a calm light snowfall, snowy clouds, a snow-capped island,
+the sprout dressed as a Christmas tree (lights, baubles, a star), Pip in a Santa hat, ice floes on the surface
+and fairy lights on the seaweed. `?holiday=0` or `?holiday=1` switches it by hand.
+
 ## Fishing, catch log, megalodon
 
 - Pip casts the line at different depths. Any nearby fish can bite (except plankton and whales), and a golden fish swims
@@ -152,6 +173,7 @@ All numbers, limits, speeds and colors are in [`src/config.ts`](src/config.ts). 
 | Megalodon | `MEGALODON` |
 | Fish colors by transaction type, platform names, scene colors | `TYPES`, `SOURCES`, `colors` |
 | Food, scaring, whale bet, sprout and Pip links | `INTERACT`, `BET`, `LINKS` |
+| Weather thresholds and holiday dates | `WEATHER` |
 | Smoothness (automatic quality) | `QUALITY` |
 
 **URL parameters:** `?demo=1` demo · `?lang=uk` language · `?fps=1` fps counter · `?q=0…4` fixed quality ·
@@ -180,6 +202,7 @@ src/
   tooltip.ts     the tooltip over a fish
   interact.ts    food, scaring, sprout and Pip links
   bet.ts         whale bet
+  weather.ts     weather from the INJ 24h price change, holiday season
   ui.ts          catch banner, log, legend
   i18n.ts        translations
   sprites.ts     PNG sprites from public/assets/
