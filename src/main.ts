@@ -120,6 +120,22 @@ fisher.onCatch = (f: Fish) => {
 };
 fisher.onEscape = (f: Fish) => ui.addEscape(f.tx);
 
+/** Сила Pip у панелі улову: скільки впіймано й що відкриється далі. */
+const powerEl = document.getElementById('catch-power')!;
+function renderPower(): void {
+  const p = fisher.power;
+  const P = CONFIG.FISHING.power;
+  let hint: string;
+  if (p.fish < P.driftAfterFish) hint = tr('power.drift', { n: P.driftAfterFish - p.fish });
+  else if (p.fish < P.sharkAfterFish) hint = tr('power.shark', { n: P.sharkAfterFish - p.fish });
+  else if (p.sharks < P.whaleAfterSharks) hint = tr('power.whale', { n: P.whaleAfterSharks - p.sharks });
+  else hint = tr('power.max');
+  powerEl.textContent = `${tr('power.label', { fish: p.fish, sharks: p.sharks, whales: p.whales })} ${hint}`;
+}
+fisher.onPower = renderPower;
+onLangChange(renderPower);
+renderPower();
+
 /**
  * Додає транзакцію в океан. Гарна сума чи гарний хеш роблять рибку золотою (не частіше, ніж раз на minGapSec).
  * Угода на біржі не має власного хеша: її хеш перевіряємо, коли знайдеться транзакція ордера
@@ -313,7 +329,10 @@ function tick(dt: number): void {
 
   drawSky(ctx, g, t);
   drawLand(ctx, g, t);
-  drawWater(ctx, g, t);
+  drawWater(ctx, g, t, () => {
+    mega.draw(ctx, g, t);
+    ocean.drawFar(ctx, g);
+  });
   ocean.drawCrumbs(ctx, g);
 
   // Великі позаду, дрібні попереду; золоті й ті, що на гачку, — поверх усіх.
@@ -325,8 +344,6 @@ function tick(dt: number): void {
       else f.draw(ctx, g);
     }
   }
-  // Мегалодон на самому дні — поверх звичайних риб, але під золотими й тими, що на гачку.
-  mega.draw(ctx, g, t);
   for (const f of front) if (!f.caught) f.draw(ctx, g);
   fx.draw(ctx);
 

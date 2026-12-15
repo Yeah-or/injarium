@@ -1,4 +1,7 @@
 // Риболовля Pip.
+// Pip сильнішає з кожною впійманою рибкою: спершу акула просто стягує його у воду; після кількох рибок
+// він тримається довше й дрейфує з горщиком за акулою, а рибки допомагають йому повернутися; ще трохи —
+// і він ловить акулу. Кита можна впіймати лише після кількох акул; до того кит фонтаном підкидає Pip у небо.
 // Pip закидає вудку щоразу на іншу глибину й чекає. Риба, що пропливає поруч, може зацікавитися
 // й сама підплисти до гачка: клюнути може будь-хто, крім планктону й китів. Золота рибка завжди
 // пливе до гачка першою. Мальків і рибок Pip витягає одразу, скат трохи пручається, а з акулою
@@ -25,13 +28,20 @@ type Phase =
   | 'fight'
   | 'yank'
   | 'swim'
-  | 'climb';
+  | 'climb'
+  | 'rise'
+  | 'launch'
+  | 'air'
+  | 'drop'
+  | 'show';
 
 const F = CONFIG.FISHING;
 const ease = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
 const clamp01 = (u: number) => Math.max(0, Math.min(1, u));
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+/** Акула чи кит: тримаємо за пащу, а не підвішуємо одразу. */
+const big = (f: Fish) => f.kind === 'shark' || f.kind === 'whale';
 
 export class Fisher {
   private queue: Fish[] = [];
@@ -47,6 +57,13 @@ export class Fisher {
   /** Звідки акула тягне: 1 — праворуч від човна, -1 — ліворуч. */
   private away = 1;
   private jerk = 0;
+  /** Як закінчиться боротьба: lose — стягне у воду, drift — Pip дрейфує за акулою й падає далі, win — улов. */
+  private mode: 'lose' | 'drift' | 'win' = 'lose';
+  /** Рибки, що допомагають Pip повернутися в горщик. */
+  private helpers: Fish[] = [];
+  /** Сила Pip: скільки впіймано дрібних рибок, акул і китів. */
+  power = { fish: 0, sharks: 0, whales: 0 };
+  onPower?: () => void;
 
   hook: Point = { x: 0, y: 0 };
   /** Кінчик вудки з останнього кадру: звідти йде волосінь. */
@@ -55,7 +72,7 @@ export class Fisher {
   line: LineMode = 'air';
   bobberDip = 0;
   /** Стан човна для малювання. */
-  boat: BoatState = { mood: 'normal', rodLift: 0, rodBend: 0, lean: 0, tilt: 0, shiftX: 0, pipOut: false };
+  boat: BoatState = { mood: 'normal', rodLift: 0, rodBend: 0, lean: 0, tilt: 0, shiftX: 0, pipOut: false, lift: 0, spin: 0 };
   /** Pip поза човном. */
   pipPos: Point = { x: 0, y: 0 };
   pipRot = 0;
@@ -204,7 +221,7 @@ export class Fisher {
         // Поплавок смикається.
         this.bobberDip = Math.sin(this.pt * 28) * 0.9;
         this.hook.y += Math.sin(this.pt * 30) * 0.6 * s;
-        if (f.kind === 'shark') this.holdShark(f, g);
+        if (big(f)) this.holdShark(f, g);
         else hangAt(f);
         if (u >= 1) this.go('strike', 0.35);
         break;
@@ -214,13 +231,23 @@ export class Fisher {
         // Підсікання.
         B.rodLift = ease(u);
         this.bobberDip = 0;
-        if (f.kind === 'shark') {
+        if (big(f)) {
           this.holdShark(f, g);
           if (u >= 1) {
-            this.away = f.x >= g.w * CONFIG.BOAT_X_RATIO ? 1 : -1;
+            this.away = f.x >= g.w * CONFIG.BOAT_X_RATIO + this.boat.shiftX ? 1 : -1;
             this.from = { x: f.x, y: f.y };
             this.splashIn = 0;
-            this.go('fight', rand(F.sharkFightSec[0], F.sharkFightSec[1]));
+            const P = F.power;
+            if (f.kind === 'whale') {
+              // Кит: до кількох впійманих акул — фонтан підкидає Pip; після — улов.
+              this.mode = this.power.sharks >= P.whaleAfterSharks ? 'win' : 'lose';
+              if (this.mode === 'lose') this.go('rise', F.whaleRiseSec);
+              else this.go('fight', rand(F.whaleFightSec[0], F.whaleFightSec[1]));
+            } else {
+              this.mode = this.power.fish >= P.sharkAfterFish ? 'win' : this.power.fish >= P.driftAfterFish ? 'drift' : 'lose';
+              const sec = this.mode === 'lose' ? F.sharkFightSec : this.mode === 'drift' ? F.driftFightSec : F.winFightSec;
+              this.go('fight', rand(sec[0], sec[1]));
+            }
           }
           break;
         }
@@ -272,6 +299,10 @@ export class Fisher {
       }
       case 'land': {
         if (!f) return this.go('idle', 1);
+        if (f.kind === 'whale') {
+          this.whaleShow(f, g, pts, t, u);
+          break;
+        }
         // Риба дугою летить у човен.
         f.x = lerp(this.from.x, pts.hold.x, u);
         f.y = lerp(this.from.y, pts.hold.y, u) - Math.sin(Math.PI * u) * 50 * s;
@@ -279,14 +310,25 @@ export class Fisher {
         this.line = 'air';
         this.follow({ x: tip.x + 4 * s, y: tip.y + 30 * s }, dt, 6);
         if (u >= 1) {
+          this.countCatch(f);
           this.onCatch?.(f);
           this.fish = null;
           B.mood = 'happy';
-          this.go('celebrate', CONFIG.GOLDEN.celebrateSec);
+          this.go('celebrate', CONFIG.GOLDEN.celebrateSec * (f.kind === 'shark' ? 1.8 : 1));
         }
         break;
       }
       case 'celebrate': {
+        if (this.bounce > 0) {
+          // Горщик ще кілька разів підстрибує після жорсткого падіння.
+          this.bounce = Math.max(0, this.bounce - dt * 0.9);
+          B.lift = -Math.abs(Math.sin(this.pt * 9)) * 26 * s * this.bounce * this.bounce;
+          B.tilt = Math.sin(this.pt * 11) * 0.25 * this.bounce;
+          if (this.bounce === 0) {
+            B.lift = 0;
+            B.tilt = 0;
+          }
+        }
         B.rodLift = Math.max(0, B.rodLift - dt);
         this.line = 'air';
         this.follow({ x: tip.x + 4 * s, y: tip.y + 30 * s }, dt, 6);
@@ -299,7 +341,89 @@ export class Fisher {
       case 'fight': {
         if (!f) return this.go('idle', 1);
         this.fightShark(f, dt, g, t, u);
-        if (u >= 1) this.startYank(f, g, pts, t);
+        if (u >= 1) {
+          if (this.mode !== 'win') this.startYank(f, g, pts, t);
+          else if (f.kind === 'whale') {
+            // Кит утомився: спливає біля горщика й пускає святковий фонтан.
+            this.from = { x: f.x, y: f.y };
+            this.line = 'taut';
+            this.go('land', F.whaleShowSec);
+          } else {
+            // Акула втомилася: Pip витягає її з води.
+            f.landing = true;
+            this.startReel(F.sharkReelSec);
+          }
+        }
+        break;
+      }
+      case 'rise': {
+        // Кит спливає просто під горщик…
+        if (!f) return this.go('idle', 1);
+        const bx = pts.pip.x;
+        const L = f.size(g);
+        const tx = bx + this.away * L * 0.1;
+        const ty = surfaceY(g, tx, t) + L * 0.26;
+        const e = ease(u);
+        f.x = lerp(this.from.x, tx, e);
+        f.y = lerp(this.from.y, ty, e);
+        f.vx = 0;
+        f.vy = 0;
+        f.dir = this.away > 0 ? -1 : 1;
+        this.holdShark(f, g);
+        this.line = 'taut';
+        B.mood = 'strain';
+        B.rodBend = 0.5 + Math.sin(this.pt * 9) * 0.1;
+        B.lean = -this.away * 0.15;
+        if (Math.random() < dt * 4) fx.bubbles(f.x, f.y - L * 0.2, 2, s, 1.2);
+        if (u >= 1) {
+          // …і фонтаном зі свого дихала підкидає Pip разом із горщиком вище неба.
+          const bh = f.pointAt(0.08, -0.2, g);
+          fx.spout(bh.x, surfaceY(g, bh.x, t), s, 1.6);
+          f.hooked = false;
+          f.lure = null;
+          f.life = f.age + 40;
+          f.cruiseDir = this.away > 0 ? 1 : -1;
+          this.onEscape?.(f);
+          this.fish = null;
+          this.line = 'none';
+          B.mood = 'dizzy';
+          this.go('launch', 0.7);
+        }
+        break;
+      }
+      case 'launch': {
+        // Горщик злітає вгору й крутиться, фонтан б'є слідом.
+        B.lift = -ease(u) * this.skyHigh(g);
+        B.spin += dt * 9 * this.away;
+        B.rodBend = 0;
+        B.lean = 0;
+        if (Math.random() < dt * 14) fx.spout(pts.pip.x, surfaceY(g, pts.pip.x, t), s, 1.2 * (1 - u));
+        if (u >= 1) this.go('air', rand(F.airSec[0], F.airSec[1]));
+        break;
+      }
+      case 'air': {
+        // Pip десь у небі…
+        B.lift = -this.skyHigh(g);
+        if (u >= 1) this.go('drop', 0.55);
+        break;
+      }
+      case 'drop': {
+        // …і з розгону плюхається назад: великий сплеск, горщик підстрибує.
+        B.lift = -this.skyHigh(g) * (1 - u * u);
+        B.spin *= 1 - Math.min(1, dt * 6);
+        if (u >= 1) {
+          B.lift = 0;
+          B.spin = 0;
+          fx.splash(pts.pip.x, surfaceY(g, pts.pip.x, t), s, 2.6);
+          fx.splash(pts.pip.x - 30 * s, surfaceY(g, pts.pip.x, t), s, 1.4);
+          fx.splash(pts.pip.x + 30 * s, surfaceY(g, pts.pip.x, t), s, 1.4);
+          fx.bubbles(pts.pip.x, surfaceY(g, pts.pip.x, t) + 30 * s, 10, s, 1.2);
+          this.bounce = 1;
+          this.hook = { x: tip.x + 4 * s, y: tip.y + 30 * s };
+          this.line = 'air';
+          B.mood = 'dizzy';
+          this.go('celebrate', 2.2);
+        }
         break;
       }
       case 'yank': {
@@ -316,12 +440,14 @@ export class Fisher {
           fx.splash(this.pipPos.x, surfaceY(g, this.pipPos.x, t), s, 1.4);
           fx.bubbles(this.pipPos.x, this.pipPos.y + 20 * s, 6, s);
           this.from = { ...this.pipPos };
-          this.go('swim', F.swimSec);
+          if (this.mode === 'drift') this.callHelpers(g);
+          this.go('swim', F.swimSec * (this.helpers.length ? 1.5 : 1));
         }
         break;
       }
       case 'swim': {
-        // Pip бовтається у воді й підпливає до човна.
+        // Pip бовтається у воді й підпливає до човна; після дрейфу йому допомагають рибки.
+        if (this.helpers.length) this.guideHelpers(g, 1 - u * 0.4);
         const target = { x: pts.pip.x + this.away * 70 * boatScale(g), y: 0 };
         const x = lerp(this.from.x, target.x, ease(u));
         const pipH = 64 * boatScale(g);
@@ -332,7 +458,7 @@ export class Fisher {
         if (u >= 1) {
           this.from = { ...this.pipPos };
           fx.splash(this.pipPos.x, surfaceY(g, this.pipPos.x, t), s, 0.7);
-          this.go('climb', 0.8);
+          this.go('climb', this.helpers.length ? 1.1 : 0.8);
         }
         break;
       }
@@ -345,7 +471,13 @@ export class Fisher {
         };
         this.pipRot = lerp(0, -this.away * Math.PI * 2, e);
         B.mood = 'happy';
+        if (this.helpers.length) {
+          // Рибки підштовхують Pip знизу.
+          this.guideHelpers(g, 0.6);
+          if (Math.random() < dt * 6) fx.bubbles(this.pipPos.x, this.pipPos.y + 30 * s, 2, s, 0.8);
+        }
         if (u >= 1) {
+          this.releaseHelpers();
           B.pipOut = false;
           this.pipRot = 0;
           B.mood = 'normal';
@@ -450,10 +582,95 @@ export class Fisher {
     this.go('bite', 0.5);
   }
 
-  private startReel(): void {
+  private startReel(sec: number = CONFIG.GOLDEN.reelSec): void {
     this.from = { ...this.hook };
     this.splashIn = 0;
-    this.go('reel', CONFIG.GOLDEN.reelSec);
+    this.go('reel', sec);
+  }
+
+  private bounce = 0;
+
+  /** На скільки підкинути горщик, щоб він сховався за верхнім краєм неба. */
+  private skyHigh(g: Geo): number {
+    return g.waterTop + 160 * boatScale(g);
+  }
+
+  /** Улов рахується в силу Pip. */
+  private countCatch(f: Fish): void {
+    if (f.kind === 'whale') this.power.whales++;
+    else if (f.kind === 'shark') this.power.sharks++;
+    else this.power.fish++;
+    this.onPower?.();
+  }
+
+  /** Кличе кілька рибок поруч, щоб підштовхнули Pip назад у горщик. */
+  private callHelpers(g: Geo): void {
+    const r = F.helperRadius * g.scale;
+    const cand: Fish[] = [];
+    this.ocean.nearby(this.pipPos.x, this.pipPos.y + 60 * g.scale, r, (o: Fish) => {
+      if ((o.kind === 'fry' || o.kind === 'fish') && !o.dismissed && !o.eaten && !o.golden && !o.lure && !o.hooked && !o.leaving) cand.push(o);
+    });
+    cand.sort((a, b) => Math.hypot(a.x - this.pipPos.x, a.y - this.pipPos.y) - Math.hypot(b.x - this.pipPos.x, b.y - this.pipPos.y));
+    this.helpers = cand.slice(0, F.helpers);
+  }
+
+  /** Рибки-помічники тримаються під Pip; k — наскільки близько (1 — щільно під ним). */
+  private guideHelpers(g: Geo, k: number): void {
+    const s = g.scale;
+    this.helpers = this.helpers.filter((h) => !h.dead && !h.dismissed && !h.eaten);
+    this.helpers.forEach((h, i) => {
+      const n = this.helpers.length;
+      const dx = (i - (n - 1) / 2) * 16 * s;
+      h.lure = { x: this.pipPos.x + dx, y: this.pipPos.y + (34 + (i % 2) * 8) * s * (0.6 + k * 0.4) };
+      h.lureT = 0;
+    });
+  }
+
+  private releaseHelpers(): void {
+    for (const h of this.helpers) {
+      h.lure = null;
+      h.lureT = 0;
+    }
+    this.helpers = [];
+  }
+
+  /** Впійманий кит спливає біля горщика, пускає святковий фонтан і повільно відпливає. */
+  private whaleShow(f: Fish, g: Geo, pts: BoatPoints, t: number, u: number): void {
+    const s = g.scale;
+    const B = this.boat;
+    const L = f.size(g);
+    const tx = pts.pip.x + this.away * L * 0.62;
+    const ty = surfaceY(g, tx, t) + L * 0.18;
+    const e = ease(Math.min(1, u * 2.5));
+    f.x = lerp(this.from.x, tx, e);
+    f.y = lerp(this.from.y, ty, e);
+    f.vx = 0;
+    f.vy = 0;
+    f.dir = this.away > 0 ? -1 : 1;
+    this.holdShark(f, g);
+    this.line = u < 0.4 ? 'taut' : 'none';
+    B.mood = u < 0.4 ? 'strain' : 'happy';
+    B.rodBend = u < 0.4 ? 0.4 : 0;
+    B.lean = 0;
+    if (u > 0.35 && Math.random() < 0.2) {
+      const bh = f.pointAt(0.08, -0.2, g);
+      fx.spout(bh.x, surfaceY(g, bh.x, t), s, 0.8);
+    }
+    if (u >= 1) {
+      this.countCatch(f);
+      this.onCatch?.(f);
+      // Кита відпускаємо: він повільно відпливає за край.
+      f.hooked = false;
+      f.lure = null;
+      f.caught = false;
+      f.life = f.age + 30;
+      f.cruiseDir = this.away > 0 ? 1 : -1;
+      this.fish = null;
+      this.hook = { x: this.tip.x + 4 * s, y: this.tip.y + 30 * s };
+      this.line = 'air';
+      B.mood = 'happy';
+      this.go('celebrate', CONFIG.GOLDEN.celebrateSec * 2);
+    }
   }
 
   /** Де поплавок, коли волосінь натягнута: там, де вона перетинає поверхню (так його й малюємо). */
@@ -487,7 +704,7 @@ export class Fisher {
     // Ривки.
     if (Math.random() < dt * 1.4) this.jerk = 1;
     this.jerk = Math.max(0, this.jerk - dt * 2.5);
-    const tx = Math.max(L * 0.6, Math.min(g.w - L * 0.6, this.from.x + a * (40 + 150 * u) * s + Math.sin(this.pt * 1.7) * 35 * s + a * this.jerk * 30 * s));
+    const tx = Math.max(L * 0.6, Math.min(g.w - L * 0.6, this.from.x + B.shiftX + a * (40 + 150 * u) * s + Math.sin(this.pt * 1.7) * 35 * s + a * this.jerk * 30 * s));
     const ty = Math.max(g.waterTop + L * 0.4, Math.min(g.h - L * 0.3, this.from.y + (20 + 50 * u) * s + Math.sin(this.pt * 2.3) * 28 * s));
     const px = f.x;
     const py = f.y;
@@ -506,7 +723,12 @@ export class Fisher {
     B.rodLift = 0.5;
     B.rodBend = 0.65 + Math.sin(this.pt * 8) * 0.12 + this.jerk * 0.2;
     B.tilt += (a * (0.1 + this.jerk * 0.06 + Math.sin(this.pt * 9) * 0.03) - B.tilt) * Math.min(1, dt * 5);
-    B.shiftX += (a * Math.min(40, this.pt * 9) * s - B.shiftX) * Math.min(1, dt * 1.5);
+    // Сильніший Pip не падає одразу: горщик дрейфує по воді слідом за акулою.
+    const driftTo = this.mode === 'drift' ? Math.min(g.w * 0.28, this.pt * 30 * s) : this.mode === 'win' ? Math.min(g.w * 0.12, this.pt * 18 * s) : Math.min(40 * s, this.pt * 9 * s);
+    const bx0 = g.w * CONFIG.BOAT_X_RATIO;
+    const room = a > 0 ? g.w - 80 * s - bx0 : bx0 - 80 * s;
+    B.shiftX += (a * Math.min(driftTo, room) - B.shiftX) * Math.min(1, dt * 1.5);
+    if (this.mode !== 'lose' && Math.random() < dt * 5) fx.splash(this.tip.x - a * 60 * s, surfaceY(g, this.tip.x - a * 60 * s, t), s, 0.3);
     B.lean = -a * (0.22 + Math.sin(this.pt * 7) * 0.06) + a * this.jerk * 0.15;
 
     // Бризки там, де волосінь входить у воду, і бульбашки від акули.
@@ -534,7 +756,7 @@ export class Fisher {
     this.boat.rodBend = 0;
     this.boat.lean = 0;
     this.from = { ...pts.pip };
-    const lx = pts.pip.x + this.away * 110 * boatScale(g);
+    const lx = pts.pip.x + this.away * (this.mode === 'drift' ? 170 : 110) * boatScale(g);
     this.to = { x: lx, y: surfaceY(g, lx, t) - 64 * boatScale(g) * 0.24 };
     this.pipPos = { ...this.from };
     fx.splash(pts.pip.x + this.away * 40 * s, surfaceY(g, pts.pip.x, t), s, 0.8);

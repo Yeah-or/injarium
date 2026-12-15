@@ -29,7 +29,7 @@ clay pot, fishes for "golden fish": transactions with a pretty amount or a prett
 | rays | from $10k | from $100 |
 | sharks | from $100k | from $1k |
 | whales | from $1M | from $10k |
-| megalodon (only its back, on the bottom) | from $100k | from $100k |
+| megalodon (huge, in the far background) | from $100k | from $100k |
 
 The network is quiet right now (only a few trades of $100+ per hour), so live thresholds are 100× lower
 (`CONFIG.LIVE.usdScale = 0.01`) and fish live 4× longer (`CONFIG.LIVE.lifeScale`). **The amount in the tooltip, banner
@@ -114,11 +114,17 @@ and fairy lights on the seaweed. `?holiday=0` or `?holiday=1` switches it by han
 
 ## Fishing, catch log, megalodon
 
-- Pip casts the line at different depths. Any nearby fish can bite (except plankton and whales), and a golden fish swims
-  to the hook first. If a shark bites, Pip fights it for 5–10 s and then gets pulled into the water.
+- Pip casts the line at different depths. Any nearby fish can bite (except plankton), and a golden fish swims
+  to the hook first.
+- **Pip gets stronger** with every catch (shown in the catch log). At first a shark simply pulls him into the water after
+  5–10 s. After 2 small fish he holds on longer: the shark drags Pip and his pot across the water, he falls out further
+  away, and a few small fish push him back into the pot. After 4 small fish he lands the shark.
+- **Whales** can be caught only after 3 sharks. Before that a hooked whale rises under the pot and its blowhole spout
+  tosses Pip, pot and all, above the sky; 1–2 s later he comes crashing back down (`FISHING.power`).
 - **Catch log** (top right) covers the last 24 hours and is kept in the browser between visits (`GOLDEN.logWindowHours`).
-- **Megalodon:** a transaction of $100k+ (no lowered thresholds). Only its back and fins show on the bottom: it crosses
-  in 7 s and comes back 5 s later. At most once every 90 s (`CONFIG.MEGALODON`).
+- **Megalodon:** a transaction of $100k+ (no lowered thresholds). A huge shark almost as wide as the screen glides
+  through the far background, behind the haze: it crosses in 18 s and comes back. At most once every 90 s (`CONFIG.MEGALODON`).
+- **Far plane:** when the ocean is nearly full, new creatures swim by further back, smaller and hazier (`CONFIG.FAR`).
 - Fry swim in schools of 3 to 14, depending on how many fish there are (`BEHAVIOR.school`).
 
 ## Run locally

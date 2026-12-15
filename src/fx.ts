@@ -56,6 +56,17 @@ class Fx {
     this.push({ kind: 'ring', x, y, vx: 0, vy: 0, r: 10 * s, life: 0.4, color: 'rgba(255,255,255,0.8)', a: 0 });
   }
 
+  /** Фонтан із дихала кита: стовп крапель угору. */
+  spout(x: number, y: number, s: number, power = 1): void {
+    const n = Math.round(10 + 14 * power);
+    for (let i = 0; i < n; i++) {
+      const ang = -Math.PI / 2 + rand(-0.22, 0.22);
+      const sp = rand(220, 420) * s * (0.5 + power * 0.6);
+      this.push({ kind: 'drop', x: x + rand(-5, 5) * s, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: rand(2, 4) * s * (0.8 + power * 0.3), life: 1.8, color: CONFIG.colors.foam, a: 0 });
+    }
+    this.push({ kind: 'ring', x, y: y + 2 * s, vx: 0, vy: 0, r: 10 * s * (0.7 + power * 0.5), life: 0.6, color: CONFIG.colors.foam, a: 1 });
+  }
+
   /** Бризки на поверхні. */
   splash(x: number, y: number, s: number, power = 1): void {
     const n = Math.round(6 + 8 * power);

@@ -901,7 +901,7 @@ function bandY(g: Geo, base: number, x: number, t: number, i: number): number {
   return base + Math.sin(x * 0.0045 + t * 0.35 + i * 1.7) * 7 * s + Math.sin(x * 0.011 - t * 0.22 + i) * 3 * s;
 }
 
-export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number): void {
+export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number, far?: () => void): void {
   const layers = C.water;
   const s = g.scale;
   const step = Math.max(8, g.w / 120);
@@ -944,6 +944,22 @@ export function drawWater(ctx: CanvasRenderingContext2D, g: Geo, t: number): voi
     gr.addColorStop(1, 'rgba(8, 30, 70, 0.07)');
     ctx.fillStyle = gr;
     ctx.fill();
+  }
+
+  if (far) {
+    // Далекий план (мегалодон і зайві мешканці) — позаду, крізь серпанок води.
+    far();
+    ctx.save();
+    ctx.globalAlpha = CONFIG.FAR.haze;
+    ctx.beginPath();
+    ctx.moveTo(x0, surfaceY(g, x0, t));
+    for (let x = x0 + step; x <= x1; x += step) ctx.lineTo(x, surfaceY(g, x, t));
+    ctx.lineTo(x1, g.h);
+    ctx.lineTo(x0, g.h);
+    ctx.closePath();
+    ctx.fillStyle = waterGrad.fill;
+    ctx.fill();
+    ctx.restore();
   }
 
   if (festive()) drawFloes(ctx, g, t, true);
@@ -1515,9 +1531,12 @@ export interface BoatState {
   shiftX: number;
   /** Pip випав із човна: малюється окремо. */
   pipOut: boolean;
+  /** Горщик підкинуто вгору (px, від'ємне — вище) і він крутиться (рад). */
+  lift: number;
+  spin: number;
 }
 
-export const calmBoat: BoatState = { mood: 'normal', rodLift: 0, rodBend: 0, lean: 0, tilt: 0, shiftX: 0, pipOut: false };
+export const calmBoat: BoatState = { mood: 'normal', rodLift: 0, rodBend: 0, lean: 0, tilt: 0, shiftX: 0, pipOut: false, lift: 0, spin: 0 };
 
 /** Що повертає drawBoat: кінчик вудки, місце в човні, куди падає рибка, і де сидить Pip. */
 export interface BoatPoints {
@@ -1600,9 +1619,9 @@ export function drawBoat(ctx: CanvasRenderingContext2D, g: Geo, t: number, st: B
   // Вазон осідає у воду: CONFIG.BOAT_DRAFT — частка висоти під водою.
   const top = -potH * 0.55;
   const bot = potH * 0.45;
-  const y = surfaceY(g, x, t) - (bot - (bot - top) * CONFIG.BOAT_DRAFT);
+  const y = surfaceY(g, x, t) - (bot - (bot - top) * CONFIG.BOAT_DRAFT) + st.lift;
   // Круглий вазон гойдається трохи сильніше за човен.
-  const tilt = Math.sin(t * 0.9) * 0.05 + Math.sin(t * 1.7) * 0.015 + st.tilt;
+  const tilt = Math.sin(t * 0.9) * 0.05 + Math.sin(t * 1.7) * 0.015 + st.tilt + st.spin;
 
   ctx.save();
   ctx.translate(x, y);

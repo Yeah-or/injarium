@@ -115,6 +115,15 @@ export class Fish {
   hooked = false;
   /** Pip уже витягнув рибку. */
   caught = false;
+  /** На далекому плані: менша, позаду серпанку, ні з ким не взаємодіє. */
+  farK = 0;
+  /** Акулу витягають з води: висить на гачку пащею догори, як звичайна рибка. */
+  landing = false;
+
+  /** Висить на гачку ротом догори. Акулу й кита на гачку тримають за пащу, доки не почнуть витягати. */
+  get hangs(): boolean {
+    return this.hooked && (this.landing || (this.kind !== 'shark' && this.kind !== 'whale'));
+  }
   /** Наскільки відкритий рот кита, 0..1. */
   mouth = 0;
   readonly phase = Math.random() * Math.PI * 2;
@@ -454,7 +463,7 @@ export class Fish {
     }
 
     ctx.translate(x, y);
-    if (this.hooked) {
+    if (this.hangs) {
       // Висить на гачку ротом догори й борсається.
       ctx.rotate(this.hangAngle());
     } else {
@@ -506,7 +515,7 @@ export class Fish {
     ctx.save();
     ctx.globalAlpha = a;
     ctx.translate(x, y);
-    if (this.hooked && this.kind !== 'shark') {
+    if (this.hangs) {
       // На гачку риба висить ротом догори й борсається.
       ctx.rotate(this.hangAngle());
     } else ctx.scale(this.faceScale(), 1);
@@ -515,7 +524,7 @@ export class Fish {
     const shake = this.biteT < 0.6 && this.kind === 'shark' ? Math.sin(this.biteT * 42) * 0.13 * (1 - this.biteT / 0.6) : 0;
     // Під час розвороту (вузька риба) нахил зменшується, інакше стиснуте тіло перекошується.
     const fs = Math.abs(this.faceScale());
-    if (!this.hooked || this.kind === 'shark') ctx.rotate((this.pitch + shake) * Math.min(1, fs / 0.6));
+    if (!this.hangs) ctx.rotate((this.pitch + shake) * Math.min(1, fs / 0.6));
     const img = sprite(this.spec.sprite, this.phase / (Math.PI * 2));
     if (img) {
       // Спрайт теж «пливе»: легке стискання в такт хвилі.
@@ -572,7 +581,7 @@ export interface Anim {
   blink: boolean;
 }
 
-function drawCreature(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, a: Anim): void {
+export function drawCreature(ctx: CanvasRenderingContext2D, spec: KindSpec, L: number, scale: number, a: Anim): void {
   switch (spec.kind) {
     case 'fry':
     case 'fish':

@@ -228,8 +228,32 @@ export class Ocean {
     return true;
   }
 
+  /** Мешканці далекого плану (позаду, крізь серпанок). */
+  readonly far: Fish[] = [];
+
+  /** Чи океан уже майже повний — тоді нові пропливають на далекому плані. */
+  private crowded(): boolean {
+    let n = 0;
+    for (let r = 1; r < this.buckets.length; r++) for (const f of this.buckets[r]) if (!f.dismissed && !f.leaving) n++;
+    return n >= CONFIG.LIMITS.others * this.limitK * CONFIG.FAR.crowdAt;
+  }
+
   add(tx: Tx, g: Geo, opts: { startAge?: number; silent?: boolean; golden?: boolean } = {}): Fish {
     const kind = kindFor(tx).kind;
+    if (kind !== 'plankton' && !opts.golden && opts.startAge === undefined && this.far.length < CONFIG.FAR.max * this.limitK && this.crowded()) {
+      // Океан повний: ця істота пропливе позаду, на далекому плані.
+      const f = new Fish(tx, g, 0, undefined, true);
+      const [k0, k1] = CONFIG.FAR.scale;
+      f.farK = k0 + Math.random() * (k1 - k0);
+      f.y = g.waterTop + (0.12 + Math.random() * 0.7) * g.waterH;
+      f.life = Infinity;
+      f.leaving = true;
+      f.exitDir = f.cruiseDir;
+      this.far.push(f);
+      this.spawned++;
+      if (kind === 'whale' && !opts.silent) this.events.onWhale?.(f);
+      return f;
+    }
     let near: ConstructorParameters<typeof Fish>[3];
     if (kind === 'fry' && Math.random() < B.school.joinChance) {
       const mate = this.randomAlive(RANK.fry);
@@ -306,8 +330,32 @@ export class Ocean {
     }
   }
 
+  /** Далекий план: пливуть повільно через увесь екран і зникають за краєм. */
+  private updateFar(dt: number, g: Geo): void {
+    for (let i = this.far.length - 1; i >= 0; i--) {
+      const f = this.far[i];
+      const cruise = f.cruise(g) * CONFIG.FAR.speedK;
+      f.steer(f.exitDir * cruise, Math.sin(f.age * 0.4 + f.phase) * cruise * 0.15, dt, 1);
+      f.integrate(dt, g);
+      if (!f.entering && f.offscreen(g)) this.far.splice(i, 1);
+    }
+  }
+
+  /** Малює далекий план: менші істоти, масштабовані навколо своєї позиції. */
+  drawFar(ctx: CanvasRenderingContext2D, g: Geo): void {
+    for (const f of this.far) {
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.scale(f.farK, f.farK);
+      ctx.translate(-f.x, -f.y);
+      f.draw(ctx, g);
+      ctx.restore();
+    }
+  }
+
   update(dt: number, g: Geo): void {
     this.geo = g;
+    this.updateFar(dt, g);
     this.updateClouds(dt);
     this.updateCrumbs(dt, g);
     this.active.length = 0;
