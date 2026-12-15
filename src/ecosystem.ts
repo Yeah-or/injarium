@@ -70,6 +70,8 @@ export interface OceanEvents {
   onWhale?: (f: Fish) => void;
   /** З'явилася золота рибка. */
   onGolden?: (f: Fish) => void;
+  /** Кити зібралися в зграю (скільки їх). */
+  onPod?: (n: number) => void;
 }
 
 export class Ocean {
@@ -80,13 +82,16 @@ export class Ocean {
   limitK = 1;
   /** Найбільша зграя зараз (залежить від кількості риб). */
   schoolMax: number = B.school.minSize;
-  private active: Fish[] = [];
+  active: Fish[] = [];
   /** Скільки риб (без планктону) з'їли хижаки за сесію. */
   eatenFish = 0;
   /** Скільки цяток планктону з'їли. */
   eatenPlankton = 0;
   /** Скільки разів кити ковтнули хмару планктону. */
   whaleGulps = 0;
+  /** Скільки разів кити пускали фонтан; скільки китів зараз у зграї. */
+  spouts = 0;
+  podSize = 0;
   /** Скільки транзакцій-риб прийшло за сесію. */
   spawned = 0;
   events: OceanEvents = {};
@@ -240,7 +245,7 @@ export class Ocean {
 
   add(tx: Tx, g: Geo, opts: { startAge?: number; silent?: boolean; golden?: boolean } = {}): Fish {
     const kind = kindFor(tx).kind;
-    if (kind !== 'plankton' && !opts.golden && opts.startAge === undefined && this.far.length < CONFIG.FAR.max * this.limitK && this.crowded()) {
+    if (kind !== 'plankton' && !tx.calf && !opts.golden && opts.startAge === undefined && this.far.length < CONFIG.FAR.max * this.limitK && this.crowded()) {
       // Океан повний: ця істота пропливе позаду, на далекому плані.
       const f = new Fish(tx, g, 0, undefined, true);
       const [k0, k1] = CONFIG.FAR.scale;
@@ -272,7 +277,7 @@ export class Ocean {
     this.buckets[f.rank].push(f);
     if (kind !== 'plankton') this.spawned++;
     this.enforceLimits();
-    if (kind === 'whale' && !opts.silent && !f.golden) this.events.onWhale?.(f);
+    if (kind === 'whale' && !tx.calf && !opts.silent && !f.golden) this.events.onWhale?.(f);
     if (f.golden) this.events.onGolden?.(f);
     return f;
   }
@@ -361,6 +366,7 @@ export class Ocean {
     this.active.length = 0;
     for (const b of this.buckets) for (const f of b) if (!f.dismissed) this.active.push(f);
     this.grid.rebuild(g, this.active);
+    this.updatePods(g);
     let crowd = 0;
     for (let r = 1; r <= 3; r++) for (const f of this.buckets[r]) if (!f.dismissed) crowd++;
     this.frenzy = crowd > CONFIG.LIMITS.others * this.limitK * B.frenzy.at;
@@ -434,6 +440,14 @@ export class Ocean {
       return;
     }
 
+    if (f.kind === 'whale') {
+      const v = this.whaleSocial(f, dt, g, cruise);
+      if (v) {
+        f.steer(v.vx, v.vy, dt, m.turn * 3);
+        return;
+      }
+    }
+
     // Базове бажання: пливти вперед хвилями й тримати свою зону глибини.
     // Великі тварини починають розворот заздалегідь, щоб пройти широку дугу, а не зупинитися біля краю.
     const margin = half + cruise / m.turn;
@@ -498,7 +512,7 @@ export class Ocean {
     const diet = B.diet[f.kind];
     if (!predator && !feeding && diet.length) {
       if (f.kind === 'whale') {
-        const ty = this.whaleFeed(f, g);
+        const ty = this.whaleFeed(f, g, dt);
         if (ty !== null) {
           dvx *= B.chaseSpeed.whale;
           dvy = Math.max(-1, Math.min(1, (ty - f.y) / (60 * s))) * cruise * B.chaseSpeed.whale * 0.8;
@@ -522,7 +536,7 @@ export class Ocean {
     if (f.rank >= RANK.ray) {
       const r = f.size(g) * 0.7;
       this.grid.near(f.x, f.y, r, (o) => {
-        if (o === f || o.rank !== f.rank || o.dismissed) return;
+        if (o === f || o.rank !== f.rank || o.dismissed || o.tx.calf || f.tx.calf) return;
         const dx = f.x - o.x;
         const dy = f.y - o.y;
         const d = Math.hypot(dx, dy) || 1;
@@ -661,12 +675,134 @@ export class Ocean {
     p.cooldown = B.mealCooldownSec[p.kind] * rand(0.7, 1.3) * (this.frenzy && p.kind === 'shark' ? B.frenzy.cooldownK : 1);
   }
 
+  // ---------- Кити: зграя, китеня, фонтан ----------
+
+  /** Хто в зграї: коли у воді кілька китів, решта пливе строєм за найстаршим. */
+  private updatePods(g: Geo): void {
+    const whales = this.active.filter((f) => f.kind === 'whale' && !f.tx.calf && !f.leaving && !f.hooked && !f.caught && !f.lure && !f.eaten);
+    for (const f of this.active) if (f.kind === 'whale') {
+      f.podLead = null;
+      f.podSlot = 0;
+    }
+    const n = whales.length >= CONFIG.WHALES.pod ? whales.length : 0;
+    if (n) {
+      whales.sort((a, b) => b.age - a.age);
+      whales.forEach((w, i) => {
+        if (i === 0) return;
+        w.podLead = whales[0];
+        w.podSlot = i;
+      });
+    }
+    if (n > this.podSize) this.events.onPod?.(n);
+    this.podSize = n;
+    // Китеня йде слідом за мамою, навіть коли та відпливає.
+    for (const c of this.active) {
+      if (!c.tx.calf || c.leaving) continue;
+      const m = c.mother;
+      if (!m || m.dead || m.dismissed || m.caught || m.eaten) {
+        c.mother = null;
+        c.life = Math.min(c.life, c.age + 20);
+      } else if (m.leaving) {
+        c.leave(g);
+        c.exitDir = m.exitDir;
+      } else c.life = Infinity;
+    }
+  }
+
+  /** Куди пливе кит, що тримається когось (зграя, мама) або спливає по фонтан. null — звичайна поведінка. */
+  private whaleSocial(f: Fish, dt: number, g: Geo, cruise: number): { vx: number; vy: number } | null {
+    const s = g.scale;
+    const L = f.size(g);
+    const top = g.waterTop + L * 0.16;
+    // Фонтан за ватажком чи мамою: коли ті пустили свій, цей теж, із затримкою.
+    if (f.spoutDelay >= 0) {
+      f.spoutDelay -= dt;
+      if (f.spoutDelay < 0 && f.y < g.waterTop + L * 0.6) this.spout(f, g, f.tx.calf ? 0.45 : 0.9);
+    }
+    const lead = f.tx.calf ? f.mother : f.podLead;
+    if (lead) {
+      const Ll = lead.size(g);
+      const dir = lead.cruiseDir;
+      let tx: number;
+      let ty: number;
+      if (f.tx.calf) {
+        // Китеня — під боком у мами, трохи позаду й нижче.
+        tx = lead.x - dir * Ll * 0.12;
+        ty = lead.y + Ll * 0.24;
+      } else {
+        // Стрій «клином»: по черзі зверху й знизу, кожна пара — трохи позаду.
+        const row = Math.ceil(f.podSlot / 2);
+        const side = f.podSlot % 2 ? 1 : -1;
+        tx = lead.x - dir * Ll * 0.62 * row;
+        ty = lead.y + side * Ll * 0.4 * row;
+      }
+      ty = Math.max(top, Math.min(g.waterTop + g.waterH - L * 0.2, ty));
+      const dx = tx - f.x;
+      const dy = ty - f.y;
+      const max = cruise * 2.2;
+      let vx = lead.vx + dx * 1.1;
+      let vy = lead.vy + dy * 1.1;
+      const sp = Math.hypot(vx, vy);
+      if (sp > max) {
+        vx = (vx / sp) * max;
+        vy = (vy / sp) * max;
+      }
+      f.cruiseDir = Math.abs(dx) > L * 0.5 ? (dx > 0 ? 1 : -1) : dir;
+      return { vx, vy };
+    }
+    if (f.tx.calf || f.entering) return null;
+    // Рідко спливає до поверхні й пускає фонтан.
+    f.spoutIn -= dt;
+    if (f.spoutIn <= 0 && !f.surfacing && f.state !== 'chase') f.surfacing = true;
+    if (!f.surfacing) return null;
+    const dy = top - f.y;
+    if (Math.abs(dy) < 6 * s) {
+      f.surfacing = false;
+      const [a, b] = CONFIG.WHALES.spoutEverySec;
+      f.spoutIn = rand(a, b);
+      this.spout(f, g, 1.1);
+      // Зграя й китеня підхоплюють.
+      for (const o of this.active) if (o.podLead === f || o.mother === f) o.spoutDelay = 0.35 + (o.tx.calf ? 0.2 : o.podSlot * 0.3);
+      return null;
+    }
+    return { vx: f.cruiseDir * cruise * 0.7, vy: Math.sign(dy) * Math.min(cruise * 1.3, Math.abs(dy) * 1.5) };
+  }
+
+  private spout(f: Fish, g: Geo, power: number): void {
+    const bh = f.pointAt(0.08, -0.2, g);
+    fx.spout(bh.x, g.waterTop, g.scale, power);
+    fx.splash(bh.x, g.waterTop, g.scale, power * 0.6);
+    this.spouts++;
+  }
+
   /** Кит пливе до найгустішої хмари планктону й ковтає її всю разом. */
   /** Повертає висоту хмари, до якої пливе кит, або null. */
-  private whaleFeed(w: Fish, g: Geo): number | null {
+  private whaleFeed(w: Fish, g: Geo, dt: number): number | null {
     const L = w.size(g);
     const mx = w.mouthX(g);
     const gulpR = L * B.whaleGulp.radiusK;
+    // Засмоктує: планктон перед пащею пливе в неї вихором, паща прочиняється.
+    const S = CONFIG.WHALES.suck;
+    const suckR = gulpR * S.radiusK;
+    let sucking = 0;
+    if (w.cooldown <= 0) {
+      this.grid.near(mx, w.y, suckR, (o) => {
+        if (o.kind !== 'plankton' || !this.canEat(w, o) || (o.x - mx) * w.dir < -gulpR * 0.3) return;
+        const dx = mx - o.x;
+        const dy = w.y - o.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d > suckR) return;
+        sucking++;
+        const k = Math.min(1, dt * S.pull * (1.2 - d / suckR));
+        // Підтягуємо й закручуємо.
+        o.x += dx * k - (dy / d) * 14 * g.scale * dt;
+        o.y += dy * k + (dx / d) * 14 * g.scale * dt;
+      });
+      if (sucking >= B.whaleGulp.min) {
+        w.mouth = Math.max(w.mouth, 0.55);
+        if (Math.random() < dt * 3) fx.bubbles(mx + w.dir * gulpR * 0.6, w.y, 1, g.scale);
+      }
+    }
     const inMouth: Fish[] = [];
     this.grid.near(mx, w.y, gulpR, (o) => {
       if (o.kind !== 'plankton' || !this.canEat(w, o)) return;

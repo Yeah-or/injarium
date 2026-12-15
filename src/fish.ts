@@ -4,7 +4,8 @@ import { drawSprite, sprite } from './sprites';
 import type { Tx } from './types';
 
 /** Категорія за сумою. Для живих транзакцій пороги множаться на CONFIG.LIVE.usdScale. */
-export function kindFor(tx: Pick<Tx, 'usd' | 'demo'>): KindSpec {
+export function kindFor(tx: Pick<Tx, 'usd' | 'demo' | 'calf'>): KindSpec {
+  if (tx.calf) return KINDS[KINDS.length - 1];
   const k = tx.demo ? 1 : CONFIG.LIVE.usdScale;
   for (let i = KINDS.length - 1; i >= 0; i--) if (tx.usd >= KINDS[i].minUsd * k) return KINDS[i];
   return KINDS[0];
@@ -123,6 +124,15 @@ export class Fish {
   sinkTo = 1;
   /** Акулу витягають з води: висить на гачку пащею догори, як звичайна рибка. */
   landing = false;
+  /** Китеня: мама, біля якої воно пливе. */
+  mother: Fish | null = null;
+  /** У зграї китів: за ким пливе й яке місце в строю (1, 2, …). */
+  podLead: Fish | null = null;
+  podSlot = 0;
+  /** Коли кит наступного разу спливе пустити фонтан; чи спливає зараз; затримка фонтана за ватажком. */
+  spoutIn = rand(CONFIG.WHALES.spoutFirstSec[0], CONFIG.WHALES.spoutFirstSec[1]);
+  surfacing = false;
+  spoutDelay = -1;
 
   /** Висить на гачку ротом догори. Акулу й кита на гачку тримають за пащу, доки не почнуть витягати. */
   get hangs(): boolean {
@@ -255,7 +265,7 @@ export class Fish {
   }
 
   size(g: Geo): number {
-    return this.spec.size * g.scale * this.grow;
+    return this.spec.size * g.scale * this.grow * (this.tx.calf ? CONFIG.WHALES.calfK : 1);
   }
 
   /** Розмір на екрані: золотий планктон малюється рибкою. */

@@ -301,6 +301,22 @@ export const CONFIG = {
   WHALE_BANNER_SEC: 7,
 
   /** Мегалодон: транзакція від $100k (справжні долари, без LIVE.usdScale). Стародавнє чудовисько пропливає на далекому плані. */
+  /**
+   * Кити.
+   * pod — скільки китів одночасно у воді збираються в зграю (і пливуть строєм за найстаршим);
+   * calfK — розмір китеняти відносно мами; spoutFirstSec / spoutEverySec — коли кит спливає й пускає фонтан;
+   * suck — кит засмоктує планктон перед пащею: радіус (частка радіуса ковтка) і сила.
+   */
+  WHALES: {
+    pod: 2,
+    calfK: 0.4,
+    spoutFirstSec: [12, 35] as [number, number],
+    spoutEverySec: [55, 100] as [number, number],
+    suck: { radiusK: 2.4, pull: 1.8 },
+    demoPodEverySec: 150,
+    demoCalfChance: 0.6,
+  },
+
   MEGALODON: {
     minUsd: 100_000,
     /** Скільки секунд триває один прохід через екран. */

@@ -71,7 +71,7 @@ export function initTooltip(canvas: HTMLCanvasElement, ocean: Ocean, geo: () => 
     dot.className = f.golden ? 'src-dot gold' : 'src-dot';
     if (!f.golden) dot.style.background = typeLook(tx).color;
     const kind = document.createElement('span');
-    kind.textContent = t(f.golden ? 'kind.golden' : `kind.${f.kind}`);
+    kind.textContent = t(f.golden ? 'kind.golden' : f.tx.calf ? 'kind.calf' : `kind.${f.kind}`);
     const sum = document.createElement('strong');
     sum.textContent = `${formatUsd(tx.usd)} ${tx.token}`;
     head.append(dot, kind, sum);

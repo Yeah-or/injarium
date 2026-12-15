@@ -86,6 +86,9 @@ export class DemoStream {
   private nextGold: number;
   private readonly goldEvery: number;
   private nextRisky = 8;
+  private nextPod: number = CONFIG.WHALES.demoPodEverySec * 0.4;
+  /** Відкладені транзакції: [через скільки секунд, транзакція]. */
+  private later: [number, Tx][] = [];
 
   /** k — множник частоти (для стрес-тесту). */
   constructor(k = 1, goldEvery: number = CONFIG.DEMO.goldenEverySec) {
@@ -113,6 +116,20 @@ export class DemoStream {
       out.push({ ...randomTx('fry'), usd: 0, token: '', risky: { grantee: randomAddress() } });
       this.nextRisky = gap(1 / CONFIG.ANGLER.demoEverySec);
     }
+    // Кити: інколи кілька поспіль (зграя), а за китом часто йде менша транзакція з тієї ж адреси (китеня).
+    this.nextPod -= dt;
+    if (this.nextPod <= 0) {
+      this.nextPod = gap(1 / CONFIG.WHALES.demoPodEverySec);
+      for (let i = 0; i < 3; i++) this.later.push([i * 2.5, randomTx('whale')]);
+    }
+    for (const it of this.later) it[0] -= dt;
+    for (const it of this.later) if (it[0] <= 0) out.push(it[1]);
+    this.later = this.later.filter((x) => x[0] > 0);
+    const whaleMin = KINDS[KINDS.length - 1].minUsd;
+    for (const tx of out) {
+      if (tx.usd >= whaleMin && !tx.risky && Math.random() < CONFIG.WHALES.demoCalfChance) this.later.push([3 + Math.random() * 4, { ...randomTx('fish'), from: tx.from }]);
+    }
+    this.later = this.later.filter((x) => x[0] > 0);
     this.nextPlankton -= dt;
     while (this.nextPlankton <= 0) {
       out.push(randomTx('plankton'));

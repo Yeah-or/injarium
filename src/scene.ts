@@ -463,7 +463,7 @@ export function drawLand(ctx: CanvasRenderingContext2D, g: Geo, t: number): void
     for (let i = 0; i <= 40; i++) {
       const u = 0.08 + (i / 40) * 0.84;
       const p = pt(u);
-      const x = p.x + Math.sin(u * Math.PI * 7) * 5.5 * s;
+      const x = p.x + Math.sin(u * Math.PI * 7) * 3.6 * s;
       if (i === 0) ctx.moveTo(x, p.y);
       else ctx.lineTo(x, p.y);
     }
@@ -471,11 +471,23 @@ export function drawLand(ctx: CanvasRenderingContext2D, g: Geo, t: number): void
     for (let i = 0; i < 8; i++) {
       const u = 0.12 + (i / 7) * 0.78;
       const p = pt(u);
-      const x = p.x + Math.sin(u * Math.PI * 7) * 5.5 * s;
+      const x = p.x + Math.sin(u * Math.PI * 7) * 3.6 * s;
       bulb(ctx, x, p.y, 2.3 * s, i, t);
     }
     // Золота зірка на верхівці.
-    drawXmasStar(ctx, tipX + Math.sin(sway) * 14 * s, tipY - 17 * s, 7.5 * s, s, t);
+    // Зірка сидить на маленькому паростку-верхівці між листками, а не висить у повітрі.
+    const sx = tipX + Math.sin(sway) * 14 * s;
+    const sy = tipY - 17 * s;
+    for (const [w, col] of [[3.2 * s + lw(1.4), CONFIG.outline.color], [3.2 * s, C.pipStem]] as const) {
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY + 2 * s);
+      ctx.quadraticCurveTo(tipX + (sx - tipX) * 0.3, tipY - 8 * s, sx, sy + 4 * s);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = w;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+    drawXmasStar(ctx, sx, sy, 7.5 * s, s, t);
   }
 }
 
@@ -530,33 +542,86 @@ function drawXmasStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: nu
   ctx.restore();
 }
 
-/** Прикраси на листках паростка: кульки, що звисають на ниточках. */
+/** Точки на краях листка (той самий контур, що в drawLeaf). v: 0 — кінчик, 1 — основа. */
+function leafLower(len: number, dir: -1 | 1, v: number): { x: number; y: number } {
+  const m = 1 - v;
+  return { x: m * m * dir * len + 2 * m * v * dir * len * 0.62, y: m * m * -len * 0.5 + 2 * m * v * len * 0.08 };
+}
+function leafUpper(len: number, dir: -1 | 1, u: number): { x: number; y: number } {
+  return { x: 2 * (1 - u) * u * dir * len * 0.3 + u * u * dir * len, y: 2 * (1 - u) * u * -len * 0.78 + u * u * -len * 0.5 };
+}
+
+/** Прикраси на листках паростка: сніг, що лежить зверху, і кульки, що висять на ниточках просто з нижнього краю. */
 function decorateLeaves(ctx: CanvasRenderingContext2D, s: number, t: number): void {
-  // Кульки на ниточках: гойдаються.
-  for (const [dir, u, c] of [[-1, 0.62, '#FF4D5E'], [1, 0.5, '#FFD23F'], [1, 0.9, '#4DA8FF'], [-1, 0.95, '#B36BFF']] as const) {
+  // Сніг шапкою по верхньому краю кожного листка: товщий посередині, з пухкими горбиками.
+  for (const [len, dir] of [[30 * s, -1], [36 * s, 1]] as const) {
+    const n = 18;
+    const u0 = 0.12;
+    const u1 = 0.97;
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const u = u0 + ((u1 - u0) * i) / n;
+      const p = leafUpper(len, dir, u);
+      if (i === 0) ctx.moveTo(p.x, p.y + 0.6 * s);
+      else ctx.lineTo(p.x, p.y + 0.6 * s);
+    }
+    for (let i = n; i >= 0; i--) {
+      const u = u0 + ((u1 - u0) * i) / n;
+      const p = leafUpper(len, dir, u);
+      const th = (1.6 + 4.2 * Math.sin(((u - u0) / (u1 - u0)) * Math.PI)) * s * (1 + 0.18 * Math.sin(i * 2.3));
+      ctx.lineTo(p.x, p.y - th);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    outline(ctx, s, 0.5);
+    // Блакитна тінь знизу шапки.
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const p = leafUpper(len, dir, u0 + ((u1 - u0) * i) / n);
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.strokeStyle = 'rgba(150, 185, 220, 0.8)';
+    ctx.lineWidth = Math.max(0.8, 1 * s);
+    ctx.stroke();
+  }
+  // Кульки: ниточка починається рівно на нижньому краї листка; зверху — металевий ковпачок.
+  for (const [dir, v, c, th] of [[-1, 0.3, '#FF4D5E', 5], [-1, 0.62, '#B36BFF', 8], [1, 0.22, '#4DA8FF', 7], [1, 0.55, '#FFD23F', 4.5]] as const) {
     const len = (dir < 0 ? 30 : 36) * s;
-    const ax = dir * len * u;
-    const ay = -len * (0.15 + 0.3 * Math.sin(u * Math.PI)) + len * 0.12;
-    const sw = Math.sin(t * 1.6 + u * 5) * 0.2;
-    const sl = 6 * s;
-    const bx = ax + Math.sin(sw) * sl;
-    const by = ay + Math.cos(sw) * sl;
+    const a = leafLower(len, dir, v);
+    const sw = Math.sin(t * 1.6 + v * 7 + dir) * 0.18;
+    const sl = th * s;
+    const bx = a.x + Math.sin(sw) * sl;
+    const by = a.y + Math.cos(sw) * sl;
     ctx.strokeStyle = '#111';
     ctx.lineWidth = Math.max(0.6, 0.7 * s);
     ctx.beginPath();
-    ctx.moveTo(ax, ay);
+    ctx.moveTo(a.x, a.y);
     ctx.lineTo(bx, by);
     ctx.stroke();
-    const r = 3.2 * s;
-    const gr = ctx.createRadialGradient(bx - r * 0.35, by + r - r * 0.35, r * 0.1, bx, by + r, r);
+    // Петелька там, де ниточка тримається листка.
+    ctx.beginPath();
+    ctx.arc(a.x, a.y + 0.6 * s, 0.9 * s, 0, Math.PI * 2);
+    ctx.stroke();
+    const r = 3.3 * s;
+    const cy = by + 1.2 * s + r;
+    const gr = ctx.createRadialGradient(bx - r * 0.35, cy - r * 0.35, r * 0.1, bx, cy, r);
     gr.addColorStop(0, '#FFFFFF');
     gr.addColorStop(0.35, c);
     gr.addColorStop(1, c);
     ctx.fillStyle = gr;
     ctx.beginPath();
-    ctx.arc(bx, by + r, r, 0, Math.PI * 2);
+    ctx.arc(bx, cy, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.lineWidth = Math.max(0.7, 0.9 * s);
+    ctx.stroke();
+    // Ковпачок.
+    ctx.fillStyle = '#D9B54A';
+    ctx.beginPath();
+    ctx.rect(bx - 1.3 * s, by, 2.6 * s, 1.8 * s);
+    ctx.fill();
+    ctx.lineWidth = Math.max(0.5, 0.6 * s);
     ctx.stroke();
   }
 }

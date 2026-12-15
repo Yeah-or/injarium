@@ -111,7 +111,8 @@ water and the chip shows 💨. In the demo a gust comes every 45 s; `?wind=0..1`
 
 From December 1 to January 15 the ocean is festive: the sky is covered with slowly drifting snow clouds and calm
 snow falls from under them, a thick layer of snow and a snowman on the island,
-the sprout dressed as a Christmas tree (lights, baubles, a star), Pip in a Santa hat, an ice floe drifting by now and then
+the sprout dressed as a Christmas tree (lights wound round the stem, baubles hanging from the leaf edges, snow lying on
+the leaves, a star on top), Pip in a Santa hat, an ice floe drifting by now and then
 and fairy lights on the seaweed. `?holiday=0` or `?holiday=1` switches it by hand.
 
 ## Fishing, catch log, megalodon
@@ -122,6 +123,13 @@ and fairy lights on the seaweed. `?holiday=0` or `?holiday=1` switches it by han
   5–10 s. After 2 small fish he holds on longer: the shark drags Pip and his pot across the water, he falls out further
   away, spends 2 s coming to in the water (dizzy eyes), and then small fish press tightly around him and carry him
   back to the pot. After 4 small fish he lands the shark.
+- **Whale life** (`CONFIG.WHALES`):
+  - *Pod:* when 2+ whales ($1M+ each) are in the water at once, they swim in a wedge behind the oldest one, with a
+    banner "A pod of N whales!": big money moving together.
+  - *Calf:* a smaller transaction from the address of a whale that is still in the water becomes a calf that swims
+    at its mother's side and leaves with her.
+  - *Feeding:* a whale sucks a plankton cloud into its mouth in a swirl and swallows it whole.
+  - *Spout:* about once a minute or two a whale rises to the surface and blows a spout; its pod and calf answer.
 - **Whales** can be caught only after 3 sharks. Before that a hooked whale rises under the pot and its blowhole spout
   tosses Pip, pot and all, above the sky; 1–2 s later he comes crashing back down (`FISHING.power`).
 - **Catch log** (top right) covers the last 24 hours and is kept in the browser between visits (`GOLDEN.logWindowHours`).

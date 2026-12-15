@@ -2,7 +2,7 @@ import './style.css';
 import { CONFIG, KINDS } from './config';
 import { DemoStream, randomTx } from './demo';
 import { Ocean } from './ecosystem';
-import type { Fish } from './fish';
+import { kindFor, type Fish } from './fish';
 import { Fisher } from './fishing';
 import { fx } from './fx';
 import { findBeauty } from './beauty';
@@ -104,6 +104,9 @@ function showBanner(title: string, tx: { usd: number; token: string; from: strin
 ocean.events.onWhale = (f) => {
   if (!mega.active) showBanner(tr('banner.whale'), f.tx);
 };
+ocean.events.onPod = (n) => {
+  if (!mega.active) showBanner(tr('banner.pod', { n }), { usd: 0, token: '', from: '' }, 'pod', tr('pod.note'));
+};
 
 // ---------- Мегалодон ----------
 
@@ -151,6 +154,15 @@ function addTx(tx: Tx, g: Geo): void {
     // Події з розігріву: просто наповнюють океан, без золота й банерів.
     ocean.add(tx, g, { silent: true, startAge: Math.random() * 5 });
     return;
+  }
+  // Менша транзакція з адреси кита, що зараз у воді, — китеня біля мами.
+  if (tx.from && kindFor(tx).kind !== 'whale') {
+    const mom = ocean.active.find((o) => o.kind === 'whale' && !o.tx.calf && o.tx.from === tx.from && !o.leaving && !o.dismissed && !o.caught);
+    if (mom && !ocean.active.some((o) => o.mother === mom && !o.dismissed)) {
+      tx.calf = true;
+      ocean.add(tx, g).mother = mom;
+      return;
+    }
   }
   if (tx.usd >= CONFIG.MEGALODON.minUsd) mega.trigger(tx);
   const trade = !!tx.what;

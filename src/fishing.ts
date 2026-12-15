@@ -647,7 +647,7 @@ export class Fisher {
     let total = 0;
     this.ocean.nearby(this.hook.x, this.hook.y, r, (o) => {
       const w = F.biters[o.kind];
-      if (!w || o.dismissed || o.eaten || o.golden || o.lure || o.hooked || o.state !== 'wander') return;
+      if (!w || o.dismissed || o.eaten || o.golden || o.lure || o.hooked || o.tx.calf || o.podLead || o.state !== 'wander') return;
       if ((o.x - this.hook.x) ** 2 + (o.y - this.hook.y) ** 2 > r * r) return;
       cands.push(o);
       total += w;
