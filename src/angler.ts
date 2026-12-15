@@ -10,7 +10,7 @@ import type { Ocean } from './ecosystem';
 import type { Fish } from './fish';
 import type { Fisher } from './fishing';
 import { fx } from './fx';
-import { surfaceY, type Geo } from './scene';
+import { surfaceY, waterFill, type Geo } from './scene';
 import type { Tx } from './types';
 
 const A = CONFIG.ANGLER;
@@ -66,7 +66,7 @@ export class Angler {
 
   /** Масштаб: на далекому плані менший. */
   get k(): number {
-    return 1 - (1 - A.farK) * this.depth;
+    return 1 - (1 - A.farK) * ease(this.depth);
   }
 
   /** Довжина тіла до зменшення далеким планом. */
@@ -126,8 +126,10 @@ export class Angler {
         const step = Math.min(d, A.baitSpeed * Math.max(0.6, s) * dt);
         this.x += (dx / (d || 1)) * step;
         this.y += (dy / (d || 1)) * step;
-        this.depth = Math.min(this.depth, Math.max(0, d / this.baitFrom - 0.1));
-        if (d < 8 * s) {
+        // Глибина зменшується плавно й з обмеженою швидкістю: без стрибків розміру.
+        const want = Math.max(0, Math.min(1, (d / this.baitFrom - 0.12) / 0.8));
+        this.depth += Math.max(-dt / 2.2, Math.min(0, want - this.depth));
+        if (d < 8 * s && this.depth < 0.04) {
           this.mode = 'held';
           this.depth = 0;
           fisher.takeAngler(this);
@@ -162,7 +164,7 @@ export class Angler {
         // Ображено пливе геть і назад у глибину.
         this.x += this.dir * A.speed * 1.8 * Math.max(0.6, s) * dt;
         this.y += (this.homeY - this.y) * Math.min(1, dt * 0.8);
-        this.depth = Math.min(1, this.depth + dt / 2.5);
+        this.depth = Math.min(1, this.depth + dt / 3);
         if (this.depth >= 1) {
           this.mode = 'roam';
           this.modeT = 0;
@@ -252,7 +254,45 @@ export class Angler {
     this.prey = [];
   }
 
+  /** Серпанок, що лишається на ньому, поки він між планами (на далекому — серпанок самої сцени). */
+  get tint(): number {
+    return this.mode === 'held' || this.depth >= 1 ? 0 : CONFIG.FAR.haze * ease(this.depth);
+  }
+
   draw(ctx: CanvasRenderingContext2D, g: Geo): void {
+    const tint = this.tint;
+    const fill = waterFill();
+    if (tint < 0.01 || !fill) {
+      this.paint(ctx, g);
+      return;
+    }
+    // Малюємо окремо й накриваємо кольором води лише його силует.
+    const L = this.size(g) * this.k;
+    const bx = Math.floor(this.x - L * 0.8);
+    const by = Math.floor(this.y + this.bob() - L * 1.05);
+    const w = Math.ceil(L * 1.6);
+    const h = Math.ceil(L * 1.55);
+    const dpr = ctx.getTransform().a || 1;
+    const cv = (tintCv ??= document.createElement('canvas'));
+    const cw = Math.ceil(w * dpr);
+    const ch = Math.ceil(h * dpr);
+    if (cv.width < cw) cv.width = cw;
+    if (cv.height < ch) cv.height = ch;
+    const oc = cv.getContext('2d')!;
+    oc.setTransform(1, 0, 0, 1, 0, 0);
+    oc.globalCompositeOperation = 'source-over';
+    oc.globalAlpha = 1;
+    oc.clearRect(0, 0, cw, ch);
+    oc.setTransform(dpr, 0, 0, dpr, -bx * dpr, -by * dpr);
+    this.paint(oc, g);
+    oc.globalCompositeOperation = 'source-atop';
+    oc.globalAlpha = tint;
+    oc.fillStyle = fill;
+    oc.fillRect(bx, by, w, h);
+    ctx.drawImage(cv, 0, 0, cw, ch, bx, by, w, h);
+  }
+
+  private paint(ctx: CanvasRenderingContext2D, g: Geo): void {
     const L = this.size(g);
     ctx.save();
     if (this.mode === 'held' && this.hold) {
@@ -295,9 +335,15 @@ export class Anglers {
     for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i].dismissed) this.list.splice(i, 1);
   }
 
-  /** far — ті, що в глибині (за серпанком); near — ті, що випливли на передній план. */
-  draw(ctx: CanvasRenderingContext2D, g: Geo, plane: 'far' | 'near'): void {
-    for (const a of this.list) if ((a.depth >= 0.5 && a.mode !== 'held') === (plane === 'far')) a.draw(ctx, g);
+  /**
+   * far — ті, що в глибині (за серпанком сцени); mid — що випливають чи повертаються (позаду риб, з власним серпанком);
+   * near — ті, що вже на передньому плані чи на гачку.
+   */
+  draw(ctx: CanvasRenderingContext2D, g: Geo, plane: 'far' | 'mid' | 'near'): void {
+    for (const a of this.list) {
+      const p = a.mode === 'held' || a.depth < 0.4 ? 'near' : a.depth >= 1 ? 'far' : 'mid';
+      if (p === plane) a.draw(ctx, g);
+    }
   }
 
   /** Вудильник під точкою (для підказки). */
@@ -311,6 +357,14 @@ export class Anglers {
     return null;
   }
 }
+
+/** Плавний перехід 0..1. */
+function ease(x: number): number {
+  const v = Math.max(0, Math.min(1, x));
+  return v * v * (3 - 2 * v);
+}
+
+let tintCv: HTMLCanvasElement | null = null;
 
 const C = {
   ink: '#121016',
@@ -328,6 +382,111 @@ const C = {
   spot: '#5E4D74',
   pore: '#1E1728',
 };
+
+/**
+ * Хвостовий плавець: широка основа на кінці стебла, 9 вигнутих променів, що віялом розходяться в заокруглену лопать,
+ * фестончаста перетинка між кінчиками, темна біля основи й напівпрозора світліша до краю.
+ */
+function drawCaudal(ctx: CanvasRenderingContext2D, L: number, lw: number, by: number, ang: number, lag: number): void {
+  const n = 9;
+  const bx = -0.475;
+  const half = 0.05;
+  const nx = -Math.sin(ang);
+  const ny = Math.cos(ang);
+  const base: V[] = [];
+  const ctrl: V[] = [];
+  const tip: V[] = [];
+  for (let i = 0; i < n; i++) {
+    const u = (i / (n - 1)) * 2 - 1;
+    const b: V = [bx + nx * u * half * 0.25, by + ny * u * half];
+    // Середні промені найдовші — лопать заокруглена; крайні трохи товщі й коротші.
+    const len = 0.29 * (1 - 0.22 * u * u);
+    const a = ang + u * 0.7;
+    const al = a + lag * (0.6 + 0.4 * Math.abs(u));
+    base.push(b);
+    ctrl.push([b[0] + Math.cos(a) * len * 0.55, b[1] + Math.sin(a) * len * 0.55]);
+    tip.push([b[0] + Math.cos(al) * len, b[1] + Math.sin(al) * len]);
+  }
+  const X = (p: V): [number, number] => [p[0] * L, p[1] * L];
+  const fin = new Path2D();
+  fin.moveTo(...X(base[0]));
+  fin.quadraticCurveTo(...X(ctrl[0]), ...X(tip[0]));
+  for (let i = 1; i < n; i++) {
+    const a = tip[i - 1];
+    const b = tip[i];
+    const c = ctrl[i];
+    // Перетинка між кінчиками провисає до основи.
+    const mx = (a[0] + b[0]) / 2;
+    const my = (a[1] + b[1]) / 2;
+    const m: V = [mx + (c[0] - mx) * 0.1, my + (c[1] - my) * 0.1];
+    fin.quadraticCurveTo(...X(m), ...X(b));
+  }
+  fin.quadraticCurveTo(...X(ctrl[n - 1]), ...X(base[n - 1]));
+  fin.closePath();
+
+  const ex = bx + Math.cos(ang) * 0.29;
+  const ey = by + Math.sin(ang) * 0.29;
+  const gr = ctx.createLinearGradient(bx * L, by * L, ex * L, ey * L);
+  gr.addColorStop(0, '#2A2037');
+  gr.addColorStop(0.55, 'rgba(62,48,82,0.95)');
+  gr.addColorStop(1, 'rgba(120,100,145,0.8)');
+  ctx.fillStyle = gr;
+  ctx.fill(fin);
+
+  ctx.save();
+  ctx.clip(fin);
+  // Промені: тонкі вигнуті кісточки з поперечними члениками.
+  for (let i = 0; i < n; i++) {
+    const b = X(base[i]);
+    const c = X(ctrl[i]);
+    const e = X(tip[i]);
+    ctx.strokeStyle = 'rgba(160,140,190,0.55)';
+    ctx.lineWidth = lw * (i === 0 || i === n - 1 ? 0.85 : 0.5);
+    ctx.beginPath();
+    ctx.moveTo(...b);
+    ctx.quadraticCurveTo(...c, ...e);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(25,18,34,0.45)';
+    ctx.lineWidth = lw * 0.35;
+    for (let k = 0.45; k < 0.95; k += 0.14) {
+      const px = (1 - k) * (1 - k) * b[0] + 2 * (1 - k) * k * c[0] + k * k * e[0];
+      const py = (1 - k) * (1 - k) * b[1] + 2 * (1 - k) * k * c[1] + k * k * e[1];
+      const r = L * 0.007;
+      ctx.beginPath();
+      ctx.moveTo(px - nx * r, py - ny * r);
+      ctx.lineTo(px + nx * r, py + ny * r);
+      ctx.stroke();
+    }
+  }
+  // Світла облямівка по краю лопаті.
+  ctx.strokeStyle = 'rgba(190,175,215,0.35)';
+  ctx.lineWidth = lw * 2.2;
+  ctx.stroke(fin);
+  // Тінь біля основи, щоб плавець «виростав» зі стебла.
+  const sg = ctx.createRadialGradient(bx * L, by * L, 0, bx * L, by * L, 0.09 * L);
+  sg.addColorStop(0, 'rgba(10,6,16,0.55)');
+  sg.addColorStop(1, 'rgba(10,6,16,0)');
+  ctx.fillStyle = sg;
+  ctx.fillRect((bx - 0.1) * L, (by - 0.1) * L, 0.2 * L, 0.2 * L);
+  ctx.restore();
+
+  // Контур — лише зовнішній край, без лінії по основі (там плавець зливається зі стеблом).
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(...X(base[0]));
+  ctx.quadraticCurveTo(...X(ctrl[0]), ...X(tip[0]));
+  for (let i = 1; i < n; i++) {
+    const a = tip[i - 1];
+    const b = tip[i];
+    const c = ctrl[i];
+    const mx = (a[0] + b[0]) / 2;
+    const my = (a[1] + b[1]) / 2;
+    ctx.quadraticCurveTo(...X([mx + (c[0] - mx) * 0.1, my + (c[1] - my) * 0.1]), ...X(b));
+  }
+  ctx.quadraticCurveTo(...X(ctrl[n - 1]), ...X(base[n - 1]));
+  ctx.stroke();
+}
 
 /**
  * Малює вудильника мордою вправо, центр тіла в (0,0), довжина L.
@@ -403,9 +562,15 @@ export function drawAngler(ctx: CanvasRenderingContext2D, L: number, t: number, 
     ctx.stroke();
   };
 
-  // Хвіст і задній спинний плавець — за тілом.
-  fan(-0.4, 0.0, Math.PI + sway, 0.22, 1.25, 7);
+  // Хвостова хвиля: стебло ледь гойдається, кінчик плавця запізнюється й гнеться сильніше.
+  const ph = t * 2.2;
+  const tailY = Math.sin(ph) * 0.018;
+  const tailA = Math.PI + Math.sin(ph - 0.6) * 0.22;
+  const tailLag = Math.sin(ph - 1.3) * 0.16;
+
+  // Задній спинний і анальний плавці — за тілом.
   fan(-0.27, -0.15, Math.PI * 1.22, 0.13, 0.9, 5);
+  fan(-0.24, 0.13, Math.PI * 0.8 + sway * 0.4, 0.1, 0.8, 4);
   // Дальній грудний плавець.
   fan(-0.05, 0.08, Math.PI * 0.72 + Math.sin(t * 2.6 + 1) * 0.2, 0.13, 0.9, 5, '#1D1627');
 
@@ -426,15 +591,17 @@ export function drawAngler(ctx: CanvasRenderingContext2D, L: number, t: number, 
 
   // Тіло разом із нижньою щелепою — один суцільний силует.
   const body = new Path2D();
-  body.moveTo(...P(-0.4, -0.06));
-  body.quadraticCurveTo(...P(-0.25, -0.22), ...P(-0.02, -0.27));
+  body.moveTo(...P(-0.5, tailY - 0.042));
+  body.quadraticCurveTo(...P(-0.41, -0.05), ...P(-0.34, -0.12));
+  body.quadraticCurveTo(...P(-0.22, -0.24), ...P(-0.02, -0.27));
   body.quadraticCurveTo(...P(0.24, -0.31), ...P(0.37, -0.17));
   body.quadraticCurveTo(...P(0.44, -0.11), ...UP_E);
   body.quadraticCurveTo(...UP_C, ...KK);
   body.quadraticCurveTo(...LO_C, ...LO_E);
   body.quadraticCurveTo(...rot(0.53, 0.05), ...rot(0.42, 0.1));
   body.quadraticCurveTo(...rot(0.22, 0.19), ...P(-0.04, 0.17));
-  body.quadraticCurveTo(...P(-0.3, 0.14), ...P(-0.4, 0.06));
+  body.quadraticCurveTo(...P(-0.24, 0.15), ...P(-0.34, 0.11));
+  body.quadraticCurveTo(...P(-0.41, 0.06), ...P(-0.5, tailY + 0.042));
   body.closePath();
   const bg = ctx.createLinearGradient(0, -0.3 * L, 0, 0.22 * L);
   bg.addColorStop(0, C.back);
@@ -498,6 +665,8 @@ export function drawAngler(ctx: CanvasRenderingContext2D, L: number, t: number, 
   ctx.strokeStyle = C.ink;
   ctx.lineWidth = lw;
   ctx.stroke(body);
+
+  drawCaudal(ctx, L, lw, tailY, tailA, tailLag);
 
   // Зуби-голки: ростуть із губ, кривуваті, частина стирчить назовні.
   const tooth = (base: V, dir: V, len: number, w: number) => {

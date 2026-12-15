@@ -351,6 +351,8 @@ function tick(dt: number): void {
     anglers.draw(ctx, g, 'far');
     ocean.drawFar(ctx, g);
   });
+  // Вудильник між планами — позаду риб, крізь свій серпанок, що поступово тане.
+  anglers.draw(ctx, g, 'mid');
   ocean.drawCrumbs(ctx, g);
 
   // Великі позаду, дрібні попереду; золоті й ті, що на гачку, — поверх усіх.

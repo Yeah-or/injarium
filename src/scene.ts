@@ -997,6 +997,11 @@ function drawSnowman(ctx: CanvasRenderingContext2D, x: number, y: number, s: num
 
 let waterGrad: { key: string; fill: CanvasGradient; sand: CanvasGradient } | null = null;
 
+/** Заливка води (для серпанку на істотах, що переходять з далекого плану). */
+export function waterFill(): CanvasGradient | null {
+  return waterGrad ? waterGrad.fill : null;
+}
+
 /** Плавна хвиляста межа: однакова формула для всіх x, без зламів. */
 function bandY(g: Geo, base: number, x: number, t: number, i: number): number {
   const s = g.scale;
