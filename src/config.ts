@@ -32,7 +32,7 @@ export const KINDS: KindSpec[] = [
   { kind: 'fry', label: 'Мальки', minUsd: 100, depth: [0.04, 0.32], lifeSec: 15, size: 18, speed: 46, sprite: 'fry.png', color: '#FFA45C', accent: '#FFD0A0' },
   { kind: 'fish', label: 'Рибки', minUsd: 1_000, depth: [0.15, 0.5], lifeSec: 25, size: 34, speed: 38, sprite: 'fish-1.png', color: '#5DCAA5', accent: '#C8F2E2' },
   { kind: 'ray', label: 'Скати', minUsd: 10_000, depth: [0.35, 0.68], lifeSec: 50, size: 66, speed: 22, sprite: 'ray.png', color: '#D39A62', accent: '#EBC08F' },
-  { kind: 'shark', label: 'Акули', minUsd: 100_000, depth: [0.5, 0.88], lifeSec: 90, size: 120, speed: 32, sprite: 'shark.png', color: '#8C9BAB', accent: '#E4EAEF' },
+  { kind: 'shark', label: 'Акули', minUsd: 100_000, depth: [0.5, 0.88], lifeSec: 150, size: 120, speed: 32, sprite: 'shark.png', color: '#8C9BAB', accent: '#E4EAEF' },
   { kind: 'whale', label: 'Кити', minUsd: 1_000_000, depth: [0.62, 0.9], lifeSec: 180, size: 250, speed: 14, sprite: 'whale.png', color: '#5B6FB8', accent: '#C9D2F0' },
 ];
 
@@ -268,6 +268,11 @@ export const CONFIG = {
     school: { radius: 80, align: 1.0, cohesion: 0.45, separation: 28, joinChance: 0.7, spawnSpread: 70, minSize: 3, maxSize: 14, fishPerMember: 10 },
     /** Втеча від хижаків: радіус і прискорення. */
     flee: { radius: 120, speed: 1.9 },
+    /** Риба, якій час іти, відпливає за край з такою швидкістю (частка звичайної); якщо за стільки секунд не вийшла — тане.
+     *  Якщо риб більше за ліміт на стільки штук — зайві тануть одразу, а не відпливають. */
+    leaveSpeed: 1.25,
+    leaveMaxSec: 45,
+    leaveOverflow: 25,
     /** Кит ковтає хмару планктону: мінімум цяток у роті й радіус ковтка (частка довжини кита). */
     whaleGulp: { min: 3, radiusK: 0.45 },
     /** Більшість планктону розсипана рівномірно; невелика частина — маленькими купками навколо центрів, що дрейфують. */
@@ -331,6 +336,8 @@ export const CONFIG = {
     usdScale: 0.01,
     /** Наживо транзакцій мало, тому кожна риба живе в стільки разів довше, ніж у таблиці KINDS. */
     lifeScale: 4,
+    /** Але не довше за стільки секунд у кадрі: акула гостює 2–3 хв, кит до 4 хв, потім пливе далі. */
+    maxLifeSec: { plankton: 30, fry: 60, fish: 100, ray: 150, shark: 150, whale: 240 } as Record<Kind, number>,
     /** Якщо за стільки секунд не прийшло жодної події — вмикаємо демо. */
     firstEventSec: 20,
     /** Якщо потік замовк на стільки секунд — вмикаємо демо. */

@@ -92,6 +92,8 @@ export class Ocean {
   events: OceanEvents = {};
   /** Риб забагато — акули голодні. */
   frenzy = false;
+  /** Останній розмір сцени (для відпливання зайвих риб під час add). */
+  private geo: Geo | null = null;
   /** Корм від глядача й місця, де він налякав рибу. */
   crumbs: Crumb[] = [];
   private scares: Scare[] = [];
@@ -220,6 +222,8 @@ export class Ocean {
     if (f.dismissed || f.caught || f.eaten || f.golden) return false;
     f.golden = true;
     f.life = Infinity;
+    // Золоту рибку не відпускаємо за край: вона чекає на Pip.
+    f.leaving = false;
     this.events.onGolden?.(f);
     return true;
   }
@@ -234,7 +238,8 @@ export class Ocean {
       const c = this.clouds[(Math.random() * this.clouds.length) | 0];
       if (c) near = { x: c.x * g.w, y: g.waterTop + c.y * g.waterH, spread: B.planktonCloud.spread * g.scale };
     }
-    const f = new Fish(tx, g, opts.startAge ?? 0, opts.golden ? undefined : near);
+    // Нові мешканці припливають з-за краю; ті, що вже були на старті (розігрів), — одразу в кадрі.
+    const f = new Fish(tx, g, opts.startAge ?? 0, opts.golden ? undefined : near, opts.startAge === undefined);
     if (opts.golden) {
       f.golden = true;
       // Золота рибка живе, доки Pip її не витягне.
@@ -276,13 +281,16 @@ export class Ocean {
     for (let i = 0; i < plankton.length - Math.round(CONFIG.LIMITS.plankton * this.limitK); i++) plankton[i].dismiss();
 
     let others = 0;
-    for (let r = 1; r < this.buckets.length; r++) for (const f of this.buckets[r]) if (!f.dismissed) others++;
+    for (let r = 1; r < this.buckets.length; r++) for (const f of this.buckets[r]) if (!f.dismissed && !f.leaving) others++;
     let excess = others - Math.round(CONFIG.LIMITS.others * this.limitK);
     for (let r = 1; r < SHARK && excess > 0; r++) {
       for (const f of this.buckets[r]) {
         if (excess <= 0) break;
-        if (f.dismissed || f.golden || f.lure || f.hooked) continue;
-        f.dismiss();
+        if (f.dismissed || f.leaving || f.golden || f.lure || f.hooked) continue;
+        // Зайві не зникають, а відпливають; якщо риб занадто багато — тануть, щоб не гальмувати.
+        if (excess > B.leaveOverflow) f.dismiss();
+        else if (this.geo) f.leave(this.geo);
+        else f.dismiss();
         excess--;
       }
     }
@@ -299,6 +307,7 @@ export class Ocean {
   }
 
   update(dt: number, g: Geo): void {
+    this.geo = g;
     this.updateClouds(dt);
     this.updateCrumbs(dt, g);
     this.active.length = 0;
@@ -313,6 +322,13 @@ export class Ocean {
 
     for (const b of this.buckets) {
       for (const f of b) {
+        // Час у гостях вийшов — пливе за край (планктон, як і раніше, просто тане).
+        if (!f.leaving && !f.dismissed && !f.golden && !f.eaten && !f.hooked && !f.lure && f.kind !== 'plankton' && f.age >= f.life - CONFIG.FADE_SEC) f.leave(g);
+        if (f.leaving) {
+          f.leaveT += dt;
+          if (f.offscreen(g)) f.life = f.age;
+          else if (f.leaveT > B.leaveMaxSec && !f.dismissed) f.dismiss();
+        }
         if (!f.dismissed) this.think(f, dt, g);
         f.integrate(dt, g);
       }
@@ -353,12 +369,30 @@ export class Ocean {
       return;
     }
 
-    // Базове бажання: пливти вперед хвилями й тримати свою зону глибини.
     const m = B.motion[f.kind];
     const half = f.size(g) / 2;
+    const [d0, d1] = f.spec.depth;
+    const zTop = g.waterTop + d0 * g.waterH;
+    const zBot = g.waterTop + d1 * g.waterH;
+
+    // Відпливає за край: не полює й не тримається зграї, лише тікає від хижака.
+    if (f.leaving) {
+      const pr = this.nearestPredator(f, g);
+      let dvy = Math.sin(f.age * m.meanderHz * Math.PI * 2 + f.phase) * cruise * m.meander;
+      if (f.y < zTop) dvy += cruise * 0.5;
+      else if (f.y > zBot) dvy -= cruise * 0.5;
+      if (pr) dvy += (f.y >= pr.y ? 1 : -1) * cruise;
+      f.steer(f.exitDir * cruise * B.leaveSpeed, dvy, dt, m.turn * 1.5);
+      return;
+    }
+
+    // Базове бажання: пливти вперед хвилями й тримати свою зону глибини.
     // Великі тварини починають розворот заздалегідь, щоб пройти широку дугу, а не зупинитися біля краю.
     const margin = half + cruise / m.turn;
-    if (f.x < margin && f.cruiseDir < 0) f.cruiseDir = 1;
+    if (f.entering) {
+      // Щойно припливла: пливе вглиб кадру, не розвертаючись біля краю.
+      f.cruiseDir = f.x < g.w / 2 ? 1 : -1;
+    } else if (f.x < margin && f.cruiseDir < 0) f.cruiseDir = 1;
     else if (f.x > g.w - margin && f.cruiseDir > 0) f.cruiseDir = -1;
     const tau = Math.PI * 2;
     const pace = 1 + m.speedVar * Math.sin(f.age * 0.23 * tau * (0.5 + m.meanderHz) + f.phase * 1.7);
@@ -366,9 +400,6 @@ export class Ocean {
     const glide = 0.85 + 0.15 * f.glideK;
     let dvx = f.cruiseDir * cruise * pace * glide;
     let dvy = Math.sin(f.age * m.meanderHz * tau + f.phase) * cruise * m.meander;
-    const [d0, d1] = f.spec.depth;
-    const zTop = g.waterTop + d0 * g.waterH;
-    const zBot = g.waterTop + d1 * g.waterH;
     if (f.y < zTop) dvy += Math.min(1, (zTop - f.y) / 60) * cruise * 0.8;
     else if (f.y > zBot) dvy -= Math.min(1, (f.y - zBot) / 60) * cruise * 0.8;
     let turn = m.turn;

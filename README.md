@@ -10,6 +10,8 @@ clay pot, fishes for "golden fish": transactions with a pretty amount or a prett
 - Real Injective mainnet transactions in real time, with no backend and no wallets.
 - Hover a fish (tap it on a phone) to see the type, amount, platform, sender and a link to
   [Injective Explorer](https://explorer.injective.network/). Clicking a fish opens its transaction.
+- Creatures don't pop up out of nowhere: each new fish swims in from the left or right edge, stays for a while (a shark
+  for 2–3 minutes, a whale up to 4) and then swims off past the edge. Plankton specks still fade in and out.
 - Click the water to drop food: nearby fish swim over and eat it. A quick swipe through the water scares the fish away.
 - Hover the sprout on the island for a link to [Sprout Fun](https://sprout.fun/); Pip can link to its own site too
   (`LINKS` in the config).

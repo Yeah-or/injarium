@@ -83,6 +83,14 @@ export class Fish {
   grow = 1;
   /** Риба вже зникає (через ліміт або з'їдена). */
   dismissed = false;
+  /** Щойно припливла з-за краю: ще не повністю в кадрі (не розвертається біля краю). */
+  entering = false;
+  /** Час у гостях вийшов: пливе за край кадру й там зникає. */
+  leaving = false;
+  /** Куди відпливає: -1 — ліворуч, 1 — праворуч. */
+  exitDir: 1 | -1 = 1;
+  /** Скільки вже відпливає (с): якщо довго не може вийти — тихо зникає. */
+  leaveT = 0;
   /** Риба з'їдена: швидко зменшується й тьмяніє. */
   eaten = false;
   /** Кольори саме цієї риби (за платформою транзакції). */
@@ -126,7 +134,7 @@ export class Fish {
   private blinkIn = rand(1, 6);
   private blinkFor = 0;
 
-  constructor(tx: Tx, g: Geo, startAge = 0, near?: { x: number; y: number; dir?: 1 | -1; spread: number }) {
+  constructor(tx: Tx, g: Geo, startAge = 0, near?: { x: number; y: number; dir?: 1 | -1; spread: number }, enter = false) {
     this.tx = tx;
     this.spec = kindFor(tx);
     this.look = lookFor(this.spec, tx);
@@ -140,6 +148,14 @@ export class Fish {
       this.y = g.waterTop + rand(d0, d1) * g.waterH;
     }
     this.cruiseDir = near?.dir ?? (Math.random() < 0.5 ? 1 : -1);
+    if (enter && this.kind !== 'plankton') {
+      // Припливає з-за краю: із того боку, звідки пливе (мальок у зграю — позаду неї).
+      const half = (this.spec.size * g.scale) / 2;
+      const from = -this.cruiseDir;
+      this.x = from < 0 ? -half - rand(0, 30) * g.scale : g.w + half + rand(0, 30) * g.scale;
+      if (!near) this.y = g.waterTop + rand(d0, d1) * g.waterH;
+      this.entering = true;
+    }
     this.dir = this.cruiseDir;
     this.facing = this.dir;
     const sp = this.cruise(g);
@@ -147,7 +163,28 @@ export class Fish {
     this.vy = 0;
     this.age = startAge;
     // Наживо потік рідший, тож риби живуть довше, щоб океан не пустів.
-    this.life = this.spec.lifeSec * (tx.demo ? 1 : CONFIG.LIVE.lifeScale) * rand(0.9, 1.1);
+    const live = tx.demo ? this.spec.lifeSec : Math.min(this.spec.lifeSec * CONFIG.LIVE.lifeScale, CONFIG.LIVE.maxLifeSec[this.kind]);
+    this.life = live * rand(0.85, 1.15);
+  }
+
+  /** Час у гостях вийшов: пливе до найближчого краю (або далі, куди й плив) і зникає за ним. */
+  leave(g: Geo): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.target = null;
+    this.state = 'wander';
+    this.life = Infinity;
+    // Якщо вже пливе в бік ближчого краю чи до краю недалеко — далі тим самим курсом.
+    const near: 1 | -1 = this.x < g.w / 2 ? -1 : 1;
+    const ahead = this.cruiseDir > 0 ? g.w - this.x : this.x;
+    this.exitDir = ahead < g.w * 0.6 ? this.cruiseDir : near;
+    this.cruiseDir = this.exitDir;
+  }
+
+  /** Повністю за краєм кадру. */
+  offscreen(g: Geo): boolean {
+    const half = this.size(g) / 2;
+    return this.x < -half * 1.1 || this.x > g.w + half * 1.1;
   }
 
   get kind(): Kind {
@@ -341,7 +378,8 @@ export class Fish {
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     const half = this.size(g) / 2;
-    this.x = Math.max(-half * 0.5, Math.min(g.w + half * 0.5, this.x));
+    if (this.entering && this.x > half && this.x < g.w - half) this.entering = false;
+    if (!this.entering && !this.leaving) this.x = Math.max(-half * 0.5, Math.min(g.w + half * 0.5, this.x));
     this.y = Math.max(g.waterTop + half * 0.3 + 4, Math.min(g.h - half * 0.3, this.y));
     const turn = 6 * g.scale;
     if (this.vx > turn) this.dir = 1;
